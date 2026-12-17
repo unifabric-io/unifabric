@@ -31,7 +31,7 @@ jobs:
 
       - name: Check Helm Docs
         run: |
-          go install github.com/norwoodj/helm-docs/cmd/helm-docs@latest
+          go install github.com/norwoodj/helm-docs/cmd/helm-docs@v1.15.0
           make helm-docs
           
           if [[ -n "$(git status --porcelain chart/README.md)" ]]; then
