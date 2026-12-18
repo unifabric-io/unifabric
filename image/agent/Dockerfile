@@ -29,8 +29,27 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /unifabric/agent cmd/agent/main.go
 RUN date -u '+%Y-%m-%d %H:%M:%S' > /unifabric/VERSION
 
+# Ubuntu 24.04 ships rdma-core 50, before ibnetdiscover supported split SMI/GSI devices.
+FROM ubuntu:24.04 AS rdma
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake libnl-3-dev libnl-route-3-dev libudev-dev pkg-config python3 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+ADD --checksum=sha256:340be509137103677ea30798d6ffe64a991148dae333b79a5bc0744e219fde2f \
+    https://github.com/linux-rdma/rdma-core/releases/download/v61.0/rdma-core-61.0.tar.gz /tmp/rdma-core.tar.gz
+RUN tar -xzf /tmp/rdma-core.tar.gz --strip-components=1 \
+    && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_SKIP_RPATH=ON \
+        -DCMAKE_INSTALL_SYSCONFDIR=/etc -DNO_MAN_PAGES=1 -DNO_PYVERBS=1 \
+    && cmake --build build --target ibnetdiscover --parallel 4
+
 FROM ubuntu:24.04
-RUN apt-get update && apt-get install -y lldpd iproute2 infiniband-diags
+RUN apt-get update && apt-get install -y lldpd iproute2 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=rdma /src/build/bin/ibnetdiscover /usr/sbin/ibnetdiscover
+# Copy only the versioned files; ldconfig creates the SONAME symlinks.
+COPY --from=rdma /src/build/lib/libibmad.so.*.* /src/build/lib/libibumad.so.*.* \
+    /src/build/lib/libibnetdisc.so.*.* /usr/local/lib/
+RUN ldconfig && ibnetdiscover -V 2>&1 | grep -F 'BUILD VERSION: 61.0'
 WORKDIR /unifabric
 COPY --from=builder /unifabric/agent /usr/bin/unifabric/agent
 COPY --from=builder /unifabric/VERSION VERSION
