@@ -4,7 +4,7 @@
 # visible to a subsequent FROM (verified: even its own default value fails to resolve).
 ARG GRAFANA_VERSION=13.1.0
 
-FROM node:22-alpine AS datasource-build
+FROM node:22-bookworm-slim AS datasource-build
 WORKDIR /build/unifabric-unifabrictopology-datasource
 COPY plugin/unifabric-unifabrictopology-datasource/package.json plugin/unifabric-unifabrictopology-datasource/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY plugin/unifabric-unifabrictopology-datasource/ ./
 RUN npm run build
 
-FROM node:22-alpine AS panel-build
+FROM node:22-bookworm-slim AS panel-build
 WORKDIR /build/unifabric-unifabrictopology-panel
 COPY plugin/unifabric-unifabrictopology-panel/package.json plugin/unifabric-unifabrictopology-panel/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
