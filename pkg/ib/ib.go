@@ -12,14 +12,19 @@ package ib
 import (
 	"bufio"
 	"bytes"
+	"cmp"
+	"fmt"
+	"maps"
 	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 var (
 	reEmptyLine  = regexp.MustCompile(`^\s*$`)
+	reSystemGUID = regexp.MustCompile(`^\s*sysimgguid\s*=\s*0[xX]([[:xdigit:]]+)\s*(?:#.*)?$`)
 	reHCA        = regexp.MustCompile(`^Ca\s+\d+\s+"([^"]+)"\s+# "([^"]+)"`)
 	reSwitch     = regexp.MustCompile(`^Switch\s+\d+\s+"([^"]+)"\s+# "([^"]+)"`)
 	reConn       = regexp.MustCompile(`^\[\d+\]\s+"([^"]+)"\[\d+\](\([0-9a-f]+\))?\s+# "([^"]+)"`)
@@ -31,13 +36,19 @@ var (
 type Switch struct {
 	ID   string
 	Name string
+	// SystemImageGUID uses the same S- prefix as ID, or is empty if unavailable.
+	SystemImageGUID string
 	// Links counts the links to each remote GUID (switch or HCA).
 	Links map[string]int32
 }
 
-// Discovered is a switch with its connections reduced to what unifabric keeps:
-// cluster Nodes and other switches.
+func (sw *Switch) systemID() string {
+	return cmp.Or(sw.SystemImageGUID, sw.ID)
+}
+
+// Discovered represents a switch system and its external connections.
 type Discovered struct {
+	// ID is the System Image GUID, falling back to the Switch GUID.
 	ID   string
 	Name string
 	// Nodes maps a cluster Node name to the number of links.
@@ -56,9 +67,19 @@ func Discover(data []byte, clusterNodes map[string]bool) ([]*Discovered, error) 
 	}
 	hca = ResolveNodeNames(hca, clusterNodes)
 
-	result := make([]*Discovered, 0, len(switches))
-	for _, sw := range switches {
-		d := &Discovered{ID: sw.ID, Name: sw.Name, Nodes: map[string]int32{}, Switches: map[string]int32{}}
+	// Links refer to individual switch nodes, so keep the original GUID index
+	// while translating both ends to system IDs. Visit members in GUID order
+	// to pick the first nonempty name consistently across scans.
+	systems := make(map[string]*Discovered)
+	for _, member := range slices.Sorted(maps.Keys(switches)) {
+		sw := switches[member]
+		id := sw.systemID()
+		d := systems[id]
+		if d == nil {
+			d = &Discovered{ID: id, Nodes: map[string]int32{}, Switches: map[string]int32{}}
+			systems[id] = d
+		}
+		d.Name = cmp.Or(d.Name, sw.Name)
 		for id, links := range sw.Links {
 			if node, ok := hca[id]; ok {
 				if clusterNodes[node] {
@@ -66,13 +87,12 @@ func Discover(data []byte, clusterNodes map[string]bool) ([]*Discovered, error) 
 				}
 				continue
 			}
-			if _, ok := switches[id]; ok && id != sw.ID {
-				d.Switches[id] += links
+			if remote := switches[id]; remote != nil && remote.systemID() != d.ID {
+				d.Switches[remote.systemID()] += links
 			}
 		}
-		result = append(result, d)
 	}
-	slices.SortFunc(result, func(a, b *Discovered) int { return strings.Compare(a.ID, b.ID) })
+	result := slices.SortedFunc(maps.Values(systems), func(a, b *Discovered) int { return strings.Compare(a.ID, b.ID) })
 	return result, nil
 }
 
@@ -82,6 +102,7 @@ func Parse(data []byte) (map[string]*Switch, map[string]string, error) {
 	switches := make(map[string]*Switch)
 	hca := make(map[string]string)
 	var entry *Switch
+	var systemGUID string
 
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
@@ -92,14 +113,23 @@ func Parse(data []byte) (map[string]*Switch, map[string]string, error) {
 		}
 
 		if reEmptyLine.MatchString(line) {
-			if entry != nil {
-				switches[entry.ID] = entry
-				entry = nil
+			entry, systemGUID = nil, ""
+			continue
+		}
+
+		// sysimgguid precedes the node header for both switches and HCAs.
+		if strings.HasPrefix(strings.TrimSpace(line), "sysimgguid") {
+			entry, systemGUID = nil, ""
+			if match := reSystemGUID.FindStringSubmatch(line); match != nil {
+				if guid, err := strconv.ParseUint(match[1], 16, 64); err == nil && guid != 0 {
+					systemGUID = fmt.Sprintf("S-%016x", guid)
+				}
 			}
 			continue
 		}
 
 		if match := reHCA.FindStringSubmatch(line); len(match) != 0 {
+			entry, systemGUID = nil, ""
 			if nodeName := extractNodeName(match[2]); len(nodeName) != 0 {
 				hca[match[1]] = nodeName
 			}
@@ -108,10 +138,13 @@ func Parse(data []byte) (map[string]*Switch, map[string]string, error) {
 
 		if match := reSwitch.FindStringSubmatch(line); len(match) != 0 {
 			entry = &Switch{
-				ID:    match[1],
-				Name:  extractSwitchName(match[2]),
-				Links: make(map[string]int32),
+				ID:              match[1],
+				Name:            extractSwitchName(match[2]),
+				SystemImageGUID: systemGUID,
+				Links:           make(map[string]int32),
 			}
+			switches[entry.ID] = entry
+			systemGUID = ""
 			continue
 		}
 
@@ -121,9 +154,6 @@ func Parse(data []byte) (map[string]*Switch, map[string]string, error) {
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, nil, err
-	}
-	if entry != nil {
-		switches[entry.ID] = entry
 	}
 	return switches, hca, nil
 }
