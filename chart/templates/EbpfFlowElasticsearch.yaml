@@ -259,6 +259,7 @@ spec:
     matchLabels:
       {{- include "unifabric.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: unifabric-elasticsearch
+  jobLabel: app.kubernetes.io/component
   endpoints:
     - interval: {{ .Values.ebpfFlowEventCollector.serviceMonitor.interval }}
       path: /metrics

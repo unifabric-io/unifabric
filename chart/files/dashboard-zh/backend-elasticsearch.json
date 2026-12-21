@@ -94,7 +94,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(elasticsearch_node_stats_up{cluster=~\"${cluster:raw}\"})",
+          "expr": "max(elasticsearch_node_stats_up{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "instant": true
         }
       ],
@@ -155,7 +155,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(elasticsearch_cluster_health_number_of_nodes{cluster=~\"${cluster:raw}\"})",
+          "expr": "max(elasticsearch_cluster_health_number_of_nodes{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "instant": true
         }
       ],
@@ -189,7 +189,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(elasticsearch_cluster_health_unassigned_shards{cluster=~\"${cluster:raw}\"})",
+          "expr": "max(elasticsearch_cluster_health_unassigned_shards{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "instant": true
         }
       ],
@@ -235,13 +235,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(elasticsearch_indices_docs{cluster=~\"${cluster:raw}\"})",
+          "expr": "sum(elasticsearch_indices_docs{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "instant": true,
           "legendFormat": "文档"
         },
         {
           "refId": "B",
-          "expr": "sum(elasticsearch_indices_store_size_bytes{cluster=~\"${cluster:raw}\"})",
+          "expr": "sum(elasticsearch_indices_store_size_bytes{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "instant": true,
           "legendFormat": "存储字节"
         }
@@ -289,12 +289,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(elasticsearch_indices_indexing_index_total{cluster=~\"${cluster:raw}\"}[5m]))",
+          "expr": "sum(rate(elasticsearch_indices_indexing_index_total{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"}[5m]))",
           "legendFormat": "索引/s"
         },
         {
           "refId": "B",
-          "expr": "sum(rate(elasticsearch_indices_search_query_total{cluster=~\"${cluster:raw}\"}[5m]))",
+          "expr": "sum(rate(elasticsearch_indices_search_query_total{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"}[5m]))",
           "legendFormat": "查询/s"
         }
       ],
@@ -344,7 +344,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * sum(elasticsearch_jvm_memory_used_bytes{cluster=~\"${cluster:raw}\"}) / clamp_min(sum(elasticsearch_jvm_memory_max_bytes{cluster=~\"${cluster:raw}\"}), 1)",
+          "expr": "100 * sum(elasticsearch_jvm_memory_used_bytes{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"}) / clamp_min(sum(elasticsearch_jvm_memory_max_bytes{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"}), 1)",
           "legendFormat": "堆使用率"
         }
       ],
@@ -413,12 +413,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(elasticsearch_filesystem_data_available_bytes{cluster=~\"${cluster:raw}\"})",
+          "expr": "min(elasticsearch_filesystem_data_available_bytes{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "legendFormat": "可用"
         },
         {
           "refId": "B",
-          "expr": "max(elasticsearch_filesystem_data_size_bytes{cluster=~\"${cluster:raw}\"})",
+          "expr": "max(elasticsearch_filesystem_data_size_bytes{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "legendFormat": "总容量"
         }
       ],
@@ -468,12 +468,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(elasticsearch_process_cpu_percent{cluster=~\"${cluster:raw}\"})",
+          "expr": "max(elasticsearch_process_cpu_percent{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "legendFormat": "CPU %"
         },
         {
           "refId": "B",
-          "expr": "max(elasticsearch_process_open_files_count{cluster=~\"${cluster:raw}\"})",
+          "expr": "max(elasticsearch_process_open_files_count{job=\"unifabric-elasticsearch\",namespace=\"spiderfabric-system\",cluster=~\"${cluster:raw}\"})",
           "legendFormat": "打开文件"
         }
       ],
