@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -68,7 +69,7 @@ func (s *RuntimeScraper) collectHostSysfs(snapshot *ScrapeSnapshot) (hostCollect
 			snapshot.AddWarning(scrapeWarning(MetricScopeHost, deviceName, "", "", s.devicePath(deviceName, "device"), "no matching netdev for infiniband device", err))
 		}
 		parentIfname := s.resolveParentIfname(ifname, pciToPfIfname)
-		if ifname != "" && parentIfname == ifname {
+		if ifname != "" && parentIfname == ifname && !slices.Contains(collection.rootIfnames, ifname) {
 			collection.rootIfnames = append(collection.rootIfnames, ifname)
 		}
 		// A VF whose netdev is still visible here is not attached to any pod: it carries

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/unifabric-io/unifabric/pkg/api/v1beta1"
 	"github.com/unifabric-io/unifabric/pkg/config"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -181,7 +182,7 @@ func TestRuntimeScraperCollectsHostEthtoolThroughCache(t *testing.T) {
 	fetcher := &fakeEthtoolFetcher{value: 42}
 	scraper.ethtoolStats.fetch = fetcher.fetch
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		snapshot, err := scraper.Scrape(context.Background())
 		if err != nil {
 			t.Fatalf("scrape %d: %v", i, err)
@@ -229,6 +230,59 @@ func TestRuntimeScraperCollectsHostEthtoolThroughCache(t *testing.T) {
 		if sample.Source == MetricSourceEthtool {
 			t.Fatalf("ethtool sample = %#v, want none after read error", sample)
 		}
+	}
+}
+
+type snapshotScraper struct {
+	snapshot ScrapeSnapshot
+}
+
+func (s snapshotScraper) Scrape(context.Context) (ScrapeSnapshot, error) {
+	return s.snapshot, nil
+}
+
+func TestRuntimeScraperDeduplicatesHostEthtoolSamplesForSMIDevices(t *testing.T) {
+	root := t.TempDir()
+	paths := createFakeHostSysfs(t, root)
+	paths.hostNetNSPath = filepath.Join(root, "host", "proc", "1", "ns", "net")
+
+	// SMI and the physical RDMA device share the same PCI-backed netdev.
+	symlink(t,
+		filepath.Join(root, "devices", "virtual", "infiniband", "rxe_eth1"),
+		filepath.Join(paths.infinibandClassPath, "smi1"),
+	)
+
+	node := &v1beta1.FabricNode{ObjectMeta: metav1.ObjectMeta{Name: "node-1"}}
+	scraper := NewRuntimeScraper(fakeFabricNodeClient{node: node}, discardLogger(), config.NodeTopologyDiscoveryConfig{})
+	scraper.paths = paths
+	fetcher := &fakeEthtoolFetcher{value: 42}
+	scraper.ethtoolStats.fetch = fetcher.fetch
+
+	snapshot, err := scraper.Scrape(context.Background())
+	if err != nil {
+		t.Fatalf("scrape: %v", err)
+	}
+
+	var ethtoolSamples []MetricSample
+	for _, sample := range snapshot.Samples {
+		if sample.Source == MetricSourceEthtool {
+			ethtoolSamples = append(ethtoolSamples, sample)
+		}
+	}
+	if len(ethtoolSamples) != 1 {
+		t.Fatalf("ethtool samples = %#v, want one sample for the shared netdev", ethtoolSamples)
+	}
+	if len(fetcher.calls) != 1 || len(fetcher.calls[0]) != 1 || fetcher.calls[0][0] != "eth1" {
+		t.Fatalf("fetch calls = %#v, want one fetch for eth1", fetcher.calls)
+	}
+
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(NewCollector(
+		snapshotScraper{snapshot: snapshot},
+		discardLogger(),
+	))
+	if _, err := registry.Gather(); err != nil {
+		t.Fatalf("gather metrics: %v", err)
 	}
 }
 
