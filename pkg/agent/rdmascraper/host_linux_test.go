@@ -241,6 +241,30 @@ func (s snapshotScraper) Scrape(context.Context) (ScrapeSnapshot, error) {
 	return s.snapshot, nil
 }
 
+func TestPhysicalNICForLaneMetrics(t *testing.T) {
+	root := t.TempDir()
+	paths := createFakeHostSysfs(t, root)
+	s := &RuntimeScraper{paths: paths}
+	if s.isPhysicalNIC("eth1") {
+		t.Fatal("virtual netdev accepted")
+	}
+	addFakeHostVF(t, root, paths)
+	for _, name := range []string{"eth1", "eth1v0"} {
+		symlink(t, "/sys/bus/pci", s.netDevicePath(name, "device", "subsystem"))
+	}
+	if !s.isPhysicalNIC("eth1") || s.isPhysicalNIC("eth1v0") {
+		t.Fatal("incorrect PCI PF or VF classification")
+	}
+	writeFile(t, s.netDevicePath("eth1", "phys_port_name"), "p0\n")
+	if !s.isPhysicalNIC("eth1") {
+		t.Fatal("physical uplink excluded")
+	}
+	writeFile(t, s.netDevicePath("eth1", "phys_port_name"), "pf0vf1\n")
+	if s.isPhysicalNIC("eth1") {
+		t.Fatal("VF representor accepted")
+	}
+}
+
 func TestHostLaneMetrics(t *testing.T) {
 	stats := selectEthtoolStats(map[string]uint64{
 		"rx_err_lane_0_phy": 0, "rx_err_lane_3_phy": 197217940, "rx_err_lane_10_phy": 17,
@@ -256,7 +280,14 @@ func TestHostLaneMetrics(t *testing.T) {
 		return map[string]ethtoolStatsResult{"ibP2p3s0": {stats: stats}}, nil
 	}
 	snapshot := ScrapeSnapshot{NodeName: "node-1"}
-	scraper.collectHostEthtool(&snapshot, []string{"ibP2p3s0"})
+	collection := hostCollection{rootIfnames: []string{"ibP2p3s0"}}
+	var virtual ScrapeSnapshot
+	scraper.collectHostEthtool(&virtual, collection)
+	if len(virtual.Samples) != 1 || virtual.Samples[0].Name != "rx_pause" {
+		t.Fatalf("unexpected virtual interface samples: %v", virtual.Samples)
+	}
+	collection.physicalIfnames = map[string]bool{"ibP2p3s0": true}
+	scraper.collectHostEthtool(&snapshot, collection)
 	var pod ScrapeSnapshot
 	scraper.collectHostRDMAPod(&pod, snapshot.Samples, WorkloadLabels{HostRDMA: true})
 	if len(pod.Samples) != 1 || pod.Samples[0].Name != "rx_pause" {

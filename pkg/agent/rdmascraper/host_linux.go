@@ -7,12 +7,14 @@ package rdmascraper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 func (s *RuntimeScraper) collectHost(ctx context.Context, snapshot *ScrapeSnapshot) hostCollection {
@@ -46,7 +48,7 @@ func (s *RuntimeScraper) collectHost(ctx context.Context, snapshot *ScrapeSnapsh
 		snapshot.AddWarning(scrapeWarning(MetricScopeHost, "", "", "", s.paths.infinibandClassPath, "failed to collect host RDMA metrics", err))
 	}
 
-	s.collectHostEthtool(snapshot, collection.rootIfnames)
+	s.collectHostEthtool(snapshot, collection)
 	return collection
 }
 
@@ -54,7 +56,8 @@ func (s *RuntimeScraper) collectHostSysfs(snapshot *ScrapeSnapshot) (hostCollect
 	pciToIfname := s.buildPciToIfnameMap()
 	pciToPfIfname := s.buildPciToPfIfnameMap()
 	collection := hostCollection{
-		pciToPfIfname: pciToPfIfname,
+		pciToPfIfname:   pciToPfIfname,
+		physicalIfnames: make(map[string]bool),
 	}
 
 	devices, err := os.ReadDir(s.paths.infinibandClassPath)
@@ -71,6 +74,7 @@ func (s *RuntimeScraper) collectHostSysfs(snapshot *ScrapeSnapshot) (hostCollect
 		parentIfname := s.resolveParentIfname(ifname, pciToPfIfname)
 		if ifname != "" && parentIfname == ifname && !slices.Contains(collection.rootIfnames, ifname) {
 			collection.rootIfnames = append(collection.rootIfnames, ifname)
+			collection.physicalIfnames[ifname] = s.isPhysicalNIC(ifname)
 		}
 		// A VF whose netdev is still visible here is not attached to any pod: it carries
 		// no traffic, and pod VFs are scraped through the pod netns instead.
@@ -171,9 +175,30 @@ func (s *RuntimeScraper) collectDeviceTOS(snapshot *ScrapeSnapshot, device, ifna
 	snapshot.AddSample(s.hostSample("rdma_device_tos", value, MetricSourceDevice, device, ifname, parentIfname, "", ""))
 }
 
+// Check in the host mount namespace. A VF with a missing PF also resolves
+// to itself, and representors may share the PF's PCI device.
+func (s *RuntimeScraper) isPhysicalNIC(ifname string) bool {
+	bus, err := os.Readlink(s.netDevicePath(ifname, "device", "subsystem"))
+	if err != nil || filepath.Base(bus) != "pci" {
+		return false
+	}
+	if _, err := os.Lstat(s.netDevicePath(ifname, "device", "physfn")); !os.IsNotExist(err) {
+		return false
+	}
+	// mlx5 switchdev uses p<N> for uplinks and pf<N>vf<M> etc. for representors.
+	port, err := os.ReadFile(s.netDevicePath(ifname, "phys_port_name"))
+	if err != nil {
+		return os.IsNotExist(err) || errors.Is(err, syscall.EOPNOTSUPP)
+	}
+	n, ok := strings.CutPrefix(strings.TrimSpace(string(port)), "p")
+	_, err = strconv.ParseUint(n, 10, 32)
+	return ok && err == nil
+}
+
 // Read priority and physical lane counters once per root netdev, even when
 // multiple RDMA devices (including SMI devices) share it.
-func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, rootIfnames []string) {
+func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, collection hostCollection) {
+	rootIfnames := collection.rootIfnames
 	if s.paths.hostNetNSPath == "" || len(rootIfnames) == 0 {
 		return
 	}
@@ -194,6 +219,9 @@ func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, rootIfname
 		}
 		for statName, statValue := range result.stats {
 			if lane, ok := rxLane(statName); ok {
+				if !collection.physicalIfnames[ifname] {
+					continue
+				}
 				sample := s.hostSample("rx_err_lane_phy", float64(statValue), MetricSourceEthtool, "", ifname, ifname, "", "")
 				sample.Lane = lane
 				snapshot.AddSample(sample)

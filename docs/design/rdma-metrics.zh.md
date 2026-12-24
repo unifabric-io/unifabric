@@ -121,7 +121,7 @@ Pod 抓取依赖 `FabricNode.status.rdmaPods`。
 
 采集器还会输出 `unifabric_node_info{unifabric_node_name="<node>"} 1`。
 
-仅 `unifabric_rx_err_lane_phy` 额外带有 `lane` 标签。每个主机根接口按 lane 上报 `rx_err_lane_<N>_phy` 原始累计值。驱动未提供的计数器不输出。禁用端口可能返回零，判断时应按节点和接口关联 `unifabric_port_oper_state`。
+仅 `unifabric_rx_err_lane_phy` 额外带有 `lane` 标签。仅宿主机 PCI 物理网卡按 lane 上报 `rx_err_lane_<N>_phy` 原始累计值。驱动未提供的计数器不输出。禁用端口可能返回零，判断时应按节点和接口关联 `unifabric_port_oper_state`。
 
 所有 RDMA 样本共享以下标签集：
 

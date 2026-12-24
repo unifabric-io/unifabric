@@ -157,7 +157,7 @@ All RDMA samples share this label set:
 | `scope` | `host` or `pod`. |
 | `source` | `hw_counters`, `counters`, `interface`, `device`, or `ethtool`. |
 
-Only `unifabric_rx_err_lane_phy` adds a `lane` label. It reports the raw cumulative `rx_err_lane_<N>_phy` value once per host root interface and lane. Missing counters are omitted. A disabled port may report zero, so check `unifabric_port_oper_state` by node and interface before interpreting the value.
+Only `unifabric_rx_err_lane_phy` adds a `lane` label. It reports the raw cumulative `rx_err_lane_<N>_phy` value once per lane on physical host PCI NICs. Pods, VFs, virtual interfaces and VF representors are excluded. Missing counters are omitted. A disabled port may report zero, so check `unifabric_port_oper_state` by node and interface before interpreting the value.
 
 ### Interface kind labeling
 
