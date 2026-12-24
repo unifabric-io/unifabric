@@ -122,7 +122,7 @@ currently supports `containerd://` IDs only.
 
 ### Metric model
 
-Every RDMA sample is a Prometheus gauge. Metric names receive the `unifabric_` prefix
+The per-lane RX PHY error metric is a Prometheus counter. Other RDMA metrics remain gauges. Metric names receive the `unifabric_` prefix
 unless the sample name already has it. Examples:
 
 - `unifabric_port_rcv_data`
@@ -135,7 +135,7 @@ unless the sample name already has it. Examples:
 - `unifabric_tx_pause`
 - `unifabric_rx_discards`
 - `unifabric_tx_discards`
-- `unifabric_rx_err_lane_phy`
+- `unifabric_rx_err_lane_phy_total`
 
 The collector also emits `unifabric_node_info{unifabric_node_name="<node>"} 1`.
 
@@ -157,7 +157,7 @@ All RDMA samples share this label set:
 | `scope` | `host` or `pod`. |
 | `source` | `hw_counters`, `counters`, `interface`, `device`, or `ethtool`. |
 
-Only `unifabric_rx_err_lane_phy` adds a `lane` label. It reports the raw cumulative `rx_err_lane_<N>_phy` value once per lane on physical host PCI NICs. Pods, VFs, virtual interfaces and VF representors are excluded. Missing counters are omitted. A disabled port may report zero, so check `unifabric_port_oper_state` by node and interface before interpreting the value.
+Only `unifabric_rx_err_lane_phy_total` adds a `lane` label. It reports the raw cumulative `rx_err_lane_<N>_phy` value once per lane on physical host PCI NICs. Pods, VFs, virtual interfaces and VF representors are excluded. Missing counters are omitted. A disabled port may report zero, so check `unifabric_port_oper_state` by node and interface before interpreting the value.
 
 ### Interface kind labeling
 

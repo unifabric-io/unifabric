@@ -222,7 +222,7 @@ func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, collection
 				if !collection.physicalIfnames[ifname] {
 					continue
 				}
-				sample := s.hostSample("rx_err_lane_phy", float64(statValue), MetricSourceEthtool, "", ifname, ifname, "", "")
+				sample := s.hostSample(rxLaneErrorsMetric, float64(statValue), MetricSourceEthtool, "", ifname, ifname, "", "")
 				sample.Lane = lane
 				snapshot.AddSample(sample)
 				continue

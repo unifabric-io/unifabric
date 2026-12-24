@@ -70,12 +70,14 @@ func (e *PrometheusEmitter) emitSample(nodeName string, sample MetricSample, ch 
 	metricName := e.metricName(sample.Name)
 	labels := rdmaSampleLabelNames
 	values := sampleLabelValues(nodeName, sample)
-	if sample.Lane != "" {
+	valueType := prometheus.GaugeValue
+	if sample.Name == rxLaneErrorsMetric {
+		valueType = prometheus.CounterValue
 		labels = laneLabelNames
 		values = append(values, sample.Lane)
 	}
 	desc := e.desc(metricName, "", labels)
-	ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, sample.Value, values...)
+	ch <- prometheus.MustNewConstMetric(desc, valueType, sample.Value, values...)
 }
 
 func (e *PrometheusEmitter) metricName(name string) string {

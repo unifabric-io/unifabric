@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/unifabric-io/unifabric/pkg/api/v1beta1"
 	"github.com/unifabric-io/unifabric/pkg/config"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -301,7 +302,11 @@ func TestHostLaneMetrics(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]float64{"0": 0, "3": 197217940, "10": 17}
-	for _, m := range findMetricFamily(t, families, "unifabric_rx_err_lane_phy").GetMetric() {
+	lanes := findMetricFamily(t, families, "unifabric_rx_err_lane_phy_total")
+	if lanes.GetType() != dto.MetricType_COUNTER {
+		t.Fatalf("lane metric type = %v, want counter", lanes.GetType())
+	}
+	for _, m := range lanes.GetMetric() {
 		assertLabel(t, m, "ifname", "ibP2p3s0")
 		assertLabel(t, m, "scope", "host")
 		assertLabel(t, m, "source", "ethtool")
@@ -311,7 +316,7 @@ func TestHostLaneMetrics(t *testing.T) {
 				continue
 			}
 			lane := label.GetValue()
-			if v, ok := want[lane]; !ok || v != m.GetGauge().GetValue() {
+			if v, ok := want[lane]; !ok || v != m.GetCounter().GetValue() {
 				t.Fatalf("unexpected lane sample %v", m)
 			}
 			delete(want, lane)
@@ -320,7 +325,11 @@ func TestHostLaneMetrics(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatalf("missing lanes: %v", want)
 	}
-	pause := findMetricFamily(t, families, "unifabric_rx_pause").GetMetric()[0]
+	pauseFamily := findMetricFamily(t, families, "unifabric_rx_pause")
+	if pauseFamily.GetType() != dto.MetricType_GAUGE {
+		t.Fatalf("pause metric type = %v, want gauge", pauseFamily.GetType())
+	}
+	pause := pauseFamily.GetMetric()[0]
 	assertLabel(t, pause, "priority", "3")
 	for _, label := range pause.GetLabel() {
 		if label.GetName() == "lane" {

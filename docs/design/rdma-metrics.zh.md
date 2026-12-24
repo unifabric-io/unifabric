@@ -104,7 +104,7 @@ Pod 抓取依赖 `FabricNode.status.rdmaPods`。
 
 ### 指标模型
 
-每个 RDMA 样本都是 Prometheus gauge。指标名加 `unifabric_` 前缀，除非样本名已带该前缀。
+逐 Lane 的 RX PHY 错误数使用 Prometheus Counter，其他 RDMA 指标保持 Gauge 类型。指标名加 `unifabric_` 前缀，除非样本名已带该前缀。
 示例：
 
 - `unifabric_port_rcv_data`
@@ -117,11 +117,11 @@ Pod 抓取依赖 `FabricNode.status.rdmaPods`。
 - `unifabric_tx_pause`
 - `unifabric_rx_discards`
 - `unifabric_tx_discards`
-- `unifabric_rx_err_lane_phy`
+- `unifabric_rx_err_lane_phy_total`
 
 采集器还会输出 `unifabric_node_info{unifabric_node_name="<node>"} 1`。
 
-仅 `unifabric_rx_err_lane_phy` 额外带有 `lane` 标签。仅宿主机 PCI 物理网卡按 lane 上报 `rx_err_lane_<N>_phy` 原始累计值。驱动未提供的计数器不输出。禁用端口可能返回零，判断时应按节点和接口关联 `unifabric_port_oper_state`。
+仅 `unifabric_rx_err_lane_phy_total` 额外带有 `lane` 标签。仅宿主机 PCI 物理网卡按 lane 上报 `rx_err_lane_<N>_phy` 原始累计值。驱动未提供的计数器不输出。禁用端口可能返回零，判断时应按节点和接口关联 `unifabric_port_oper_state`。
 
 所有 RDMA 样本共享以下标签集：
 
