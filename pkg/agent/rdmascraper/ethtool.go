@@ -26,14 +26,14 @@ type netnsRef struct {
 	path string
 }
 
-// ethtoolStatsResult holds the per-priority ethtool counters of one interface,
+// ethtoolStatsResult holds the selected ethtool counters of one interface,
 // or the error that prevented reading them.
 type ethtoolStatsResult struct {
 	stats map[string]uint64
 	err   error
 }
 
-// ethtoolStatsFetcher reads the per-priority ethtool counters of ifnames inside
+// ethtoolStatsFetcher reads the selected ethtool counters of ifnames inside
 // netnsPath. Per-interface failures are reported through ethtoolStatsResult.err;
 // the returned error covers failures that prevented reading any interface.
 type ethtoolStatsFetcher func(netnsPath string, ifnames []string) (map[string]ethtoolStatsResult, error)
