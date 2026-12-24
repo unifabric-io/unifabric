@@ -121,6 +121,11 @@ func (m *subscriptionManager) syncSubscriptions(ctx context.Context) error {
 
 	desiredTargets := make(map[string]string, len(switchList.Items))
 	for _, sw := range switchList.Items {
+		// IB discovery owns these neighbors. Omitting the switch from desiredTargets
+		// also cancels any previous subscription without clearing its status.
+		if sw.Labels[v1beta1.SwitchDiscoveredByLabel] == v1beta1.SwitchDiscoveredByAgent {
+			continue
+		}
 		if sw.Spec.MgmtIP == "" {
 			m.stopSubscription(sw.Name)
 			if err := m.clearSwitchSubscriptionStatus(ctx, sw.Name); err != nil {
@@ -464,6 +469,11 @@ func (m *subscriptionManager) mutateSwitchStatus(ctx context.Context, switchName
 		var sw v1beta1.Switch
 		if err := m.client.Get(ctx, types.NamespacedName{Name: switchName}, &sw); err != nil {
 			return client.IgnoreNotFound(err)
+		}
+
+		// Ownership may have changed since the last subscription sync.
+		if sw.Labels[v1beta1.SwitchDiscoveredByLabel] == v1beta1.SwitchDiscoveredByAgent {
+			return nil
 		}
 
 		before := sw.Status.DeepCopy()

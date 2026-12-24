@@ -5,6 +5,7 @@ package switchtopology
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -76,6 +77,64 @@ func TestSyncSubscriptionsKeepsLabelOnlySwitchWithoutDialing(t *testing.T) {
 	}
 	if stored.Labels[v1beta1.TopologyDomainLabel] != "tier2-group1" {
 		t.Fatalf("topology membership label changed: %#v", stored.Labels)
+	}
+}
+
+func TestSyncSubscriptionsPreservesAgentSwitchStatus(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := v1beta1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, mgmtIP string }{
+		{"without management IP", ""},
+		{"with existing subscription", "192.0.2.1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			sw := &v1beta1.Switch{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:   "ib-leaf",
+					Labels: map[string]string{v1beta1.SwitchDiscoveredByLabel: v1beta1.SwitchDiscoveredByAgent},
+				},
+				Spec: v1beta1.SwitchSpec{MgmtIP: tc.mgmtIP},
+				Status: v1beta1.SwitchStatus{
+					LLDPNeighborCount: 1,
+					LLDPNeighbors: []v1beta1.SwitchNeighbor{{
+						RemoteSystemType: v1beta1.SwitchLLDPRemoteSystemTypeKubernetesNode,
+						RemoteSystemName: "worker", LinkCount: 2,
+					}},
+				},
+			}
+			c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(sw).WithStatusSubresource(sw).Build()
+			m := &subscriptionManager{client: c, cfg: &config.ControllerConfig{}, subscriptions: map[string]switchSubscription{}}
+			var canceled bool
+			if tc.mgmtIP != "" {
+				m.cfg.ScaleOutDiscovery.Switches.DefaultGrpcPort = 50051
+				m.subscriptions[sw.Name] = switchSubscription{
+					target: tc.mgmtIP + ":50051", cancel: func() { canceled = true },
+				}
+				// A disconnect can arrive after ownership changes but before the next sync.
+				if err := m.markSwitchDisconnected(ctx, sw.Name, "Disconnected", "stream closed"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := m.syncSubscriptions(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if tc.mgmtIP != "" && !canceled {
+				t.Error("existing subscription was not canceled")
+			}
+			if len(m.subscriptions) != 0 {
+				t.Error("agent-managed switch still has a subscription")
+			}
+			var stored v1beta1.Switch
+			if err := c.Get(ctx, types.NamespacedName{Name: sw.Name}, &stored); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(stored.Status, sw.Status) {
+				t.Errorf("agent status changed: got %+v, want %+v", stored.Status, sw.Status)
+			}
+		})
 	}
 }
 
