@@ -95,7 +95,7 @@ Host scraping enters the host mount namespace when configured, then scans
 4. Reads `hw_counters` and `counters` for each port.
 5. Reads interface metrics: `port_speed_mbps`, `port_mtu`, and `port_oper_state`.
 6. Reads the device traffic class as `rdma_device_tos`.
-7. Reads ethtool priority counters for root interfaces only.
+7. Reads ethtool priority and per-lane PHY counters for root interfaces only.
 
 `port_xmit_data` and `port_rcv_data` values are multiplied by 4 while reading. This
 matches the kernel counter unit conversion.
@@ -105,8 +105,8 @@ matches the kernel counter unit conversion.
 Pod scraping depends on `FabricNode.status.rdmaPods`.
 
 For host RDMA Pods, the collector duplicates the host samples as Pod-scoped samples
-and attaches the workload labels from the Pod entry. `rdma_device_tos` is not
-duplicated for host RDMA Pods.
+and attaches the workload labels from the Pod entry. Device ToS and per-lane PHY
+errors remain host-only.
 
 For non-host RDMA Pods, the collector:
 
@@ -135,6 +135,7 @@ unless the sample name already has it. Examples:
 - `unifabric_tx_pause`
 - `unifabric_rx_discards`
 - `unifabric_tx_discards`
+- `unifabric_rx_err_lane_phy`
 
 The collector also emits `unifabric_node_info{unifabric_node_name="<node>"} 1`.
 
@@ -155,6 +156,8 @@ All RDMA samples share this label set:
 | `kind` | `scaleOut`, `storage`, `scaleUp`, or empty. |
 | `scope` | `host` or `pod`. |
 | `source` | `hw_counters`, `counters`, `interface`, `device`, or `ethtool`. |
+
+Only `unifabric_rx_err_lane_phy` adds a `lane` label. It reports the raw cumulative `rx_err_lane_<N>_phy` value once per host root interface and lane. Missing counters are omitted. A disabled port may report zero, so check `unifabric_port_oper_state` by node and interface before interpreting the value.
 
 ### Interface kind labeling
 

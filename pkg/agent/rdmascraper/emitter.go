@@ -38,6 +38,8 @@ var rdmaSampleLabelNames = []string{
 	"source",
 }
 
+var laneLabelNames = append(rdmaSampleLabelNames, "lane")
+
 type PrometheusEmitter struct {
 	namespace string
 
@@ -66,8 +68,14 @@ func (e *PrometheusEmitter) emitNodeInfo(nodeName string, ch chan<- prometheus.M
 
 func (e *PrometheusEmitter) emitSample(nodeName string, sample MetricSample, ch chan<- prometheus.Metric) {
 	metricName := e.metricName(sample.Name)
-	desc := e.desc(metricName, "", rdmaSampleLabelNames)
-	ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, sample.Value, sampleLabelValues(nodeName, sample)...)
+	labels := rdmaSampleLabelNames
+	values := sampleLabelValues(nodeName, sample)
+	if sample.Lane != "" {
+		labels = laneLabelNames
+		values = append(values, sample.Lane)
+	}
+	desc := e.desc(metricName, "", labels)
+	ch <- prometheus.MustNewConstMetric(desc, prometheus.GaugeValue, sample.Value, values...)
 }
 
 func (e *PrometheusEmitter) metricName(name string) string {

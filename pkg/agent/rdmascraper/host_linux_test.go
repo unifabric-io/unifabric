@@ -241,6 +241,63 @@ func (s snapshotScraper) Scrape(context.Context) (ScrapeSnapshot, error) {
 	return s.snapshot, nil
 }
 
+func TestHostLaneMetrics(t *testing.T) {
+	stats := selectEthtoolStats(map[string]uint64{
+		"rx_err_lane_0_phy": 0, "rx_err_lane_3_phy": 197217940, "rx_err_lane_10_phy": 17,
+		"rx_err_lane__phy": 1, "rx_err_lane_01_phy": 2, "rx_err_lane_x_phy": 3,
+		"rx_err_lane_1_phy_extra": 4, "tx_err_lane_1_phy": 5, "rx_prio3_pause": 42,
+	})
+	if len(stats) != 4 {
+		t.Fatalf("unexpected filtered stats: %v", stats)
+	}
+	scraper := NewRuntimeScraper(fakeFabricNodeClient{}, discardLogger(), config.NodeTopologyDiscoveryConfig{})
+	scraper.paths.hostNetNSPath = "/host/proc/1/ns/net"
+	scraper.ethtoolStats.fetch = func(string, []string) (map[string]ethtoolStatsResult, error) {
+		return map[string]ethtoolStatsResult{"ibP2p3s0": {stats: stats}}, nil
+	}
+	snapshot := ScrapeSnapshot{NodeName: "node-1"}
+	scraper.collectHostEthtool(&snapshot, []string{"ibP2p3s0"})
+	var pod ScrapeSnapshot
+	scraper.collectHostRDMAPod(&pod, snapshot.Samples, WorkloadLabels{HostRDMA: true})
+	if len(pod.Samples) != 1 || pod.Samples[0].Name != "rx_pause" {
+		t.Fatalf("expected only the priority sample for the host RDMA pod, got %v", pod.Samples)
+	}
+
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(NewCollector(snapshotScraper{snapshot: snapshot}, discardLogger()))
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]float64{"0": 0, "3": 197217940, "10": 17}
+	for _, m := range findMetricFamily(t, families, "unifabric_rx_err_lane_phy").GetMetric() {
+		assertLabel(t, m, "ifname", "ibP2p3s0")
+		assertLabel(t, m, "scope", "host")
+		assertLabel(t, m, "source", "ethtool")
+		assertLabel(t, m, "priority", "")
+		for _, label := range m.GetLabel() {
+			if label.GetName() != "lane" {
+				continue
+			}
+			lane := label.GetValue()
+			if v, ok := want[lane]; !ok || v != m.GetGauge().GetValue() {
+				t.Fatalf("unexpected lane sample %v", m)
+			}
+			delete(want, lane)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing lanes: %v", want)
+	}
+	pause := findMetricFamily(t, families, "unifabric_rx_pause").GetMetric()[0]
+	assertLabel(t, pause, "priority", "3")
+	for _, label := range pause.GetLabel() {
+		if label.GetName() == "lane" {
+			t.Fatal("priority sample has lane label")
+		}
+	}
+}
+
 func TestRuntimeScraperDeduplicatesHostEthtoolSamplesForSMIDevices(t *testing.T) {
 	root := t.TempDir()
 	paths := createFakeHostSysfs(t, root)

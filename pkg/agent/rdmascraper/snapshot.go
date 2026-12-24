@@ -54,6 +54,7 @@ type MetricSample struct {
 	ParentIfname string
 	Port         string
 	Priority     string
+	Lane         string
 	IsRoot       bool
 	Kind         string
 

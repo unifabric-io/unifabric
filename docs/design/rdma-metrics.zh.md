@@ -80,7 +80,7 @@ Agent 已经在 `FabricNode` 中维护了所需的全部元数据（见 [FabricN
 4. 读取每个端口的 `hw_counters` 和 `counters`。
 5. 读取接口指标：`port_speed_mbps`、`port_mtu` 和 `port_oper_state`。
 6. 读取设备 traffic class，作为 `rdma_device_tos`。
-7. 只对根接口读取 ethtool 优先级计数器。
+7. 只对根接口读取 ethtool 优先级计数器和逐 lane PHY 错误计数器。
 
 `port_xmit_data` 和 `port_rcv_data` 的值在读取时乘以 4，与内核计数器的单位换算一致。
 
@@ -89,7 +89,7 @@ Agent 已经在 `FabricNode` 中维护了所需的全部元数据（见 [FabricN
 Pod 抓取依赖 `FabricNode.status.rdmaPods`。
 
 对 host RDMA Pod，采集器把主机样本复制为 Pod 范围的样本，并附加 Pod 条目中的工作负载标签。
-host RDMA Pod 不复制 `rdma_device_tos`。
+`rdma_device_tos` 和逐 lane PHY 错误计数仅在主机范围上报。
 
 对非 host RDMA Pod，采集器：
 
@@ -117,8 +117,11 @@ host RDMA Pod 不复制 `rdma_device_tos`。
 - `unifabric_tx_pause`
 - `unifabric_rx_discards`
 - `unifabric_tx_discards`
+- `unifabric_rx_err_lane_phy`
 
 采集器还会输出 `unifabric_node_info{unifabric_node_name="<node>"} 1`。
+
+仅 `unifabric_rx_err_lane_phy` 额外带有 `lane` 标签。每个主机根接口按 lane 上报 `rx_err_lane_<N>_phy` 原始累计值。驱动未提供的计数器不输出。禁用端口可能返回零，判断时应按节点和接口关联 `unifabric_port_oper_state`。
 
 所有 RDMA 样本共享以下标签集：
 

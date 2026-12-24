@@ -171,13 +171,8 @@ func (s *RuntimeScraper) collectDeviceTOS(snapshot *ScrapeSnapshot, device, ifna
 	snapshot.AddSample(s.hostSample("rdma_device_tos", value, MetricSourceDevice, device, ifname, parentIfname, "", ""))
 }
 
-// collectHostEthtool collects the per-priority pause and discard counters that
-// some NIC drivers, including Mellanox drivers, expose through ethtool stats:
-// rx_prio<N>_pause, tx_prio<N>_pause, rx_prio<N>_discards, and
-// tx_prio<N>_discards.
-// These per-priority counters are not part of a standard sysfs ABI, so the
-// scraper reads them through the kernel ethtool interface instead of trying to
-// depend on driver-specific files.
+// Read priority and physical lane counters once per root netdev, even when
+// multiple RDMA devices (including SMI devices) share it.
 func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, rootIfnames []string) {
 	if s.paths.hostNetNSPath == "" || len(rootIfnames) == 0 {
 		return
@@ -198,6 +193,12 @@ func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, rootIfname
 			continue
 		}
 		for statName, statValue := range result.stats {
+			if lane, ok := rxLane(statName); ok {
+				sample := s.hostSample("rx_err_lane_phy", float64(statValue), MetricSourceEthtool, "", ifname, ifname, "", "")
+				sample.Lane = lane
+				snapshot.AddSample(sample)
+				continue
+			}
 			name, priority, ok := extractPriorityMetric(statName)
 			if !ok {
 				continue
