@@ -31,10 +31,23 @@ func rxLane(stat string) (string, bool) {
 	return n, true
 }
 
+// Keep port-level PCS, FCS and RX discard detail. Generic symbol errors,
+// TX discards and link-down events already have RDMA sysfs counterparts.
+func phyMetric(stat string) (name, lane string) {
+	switch stat {
+	case "rx_pcs_symbol_err_phy", "rx_crc_errors_phy", "rx_discards_phy":
+		return stat + "_total", ""
+	}
+	if n, ok := rxLane(stat); ok {
+		return rxLaneErrorsMetric, n
+	}
+	return "", ""
+}
+
 func selectEthtoolStats(stats map[string]uint64) map[string]uint64 {
 	selected := make(map[string]uint64)
 	for name, value := range stats {
-		if _, lane := rxLane(name); lane || isPriorityMetric(name) {
+		if metric, _ := phyMetric(name); metric != "" || isPriorityMetric(name) {
 			selected[name] = value
 		}
 	}

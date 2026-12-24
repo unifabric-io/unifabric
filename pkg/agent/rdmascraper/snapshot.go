@@ -57,6 +57,7 @@ type MetricSample struct {
 	Port         string
 	Priority     string
 	Lane         string
+	HostPHY      bool
 	IsRoot       bool
 	Kind         string
 

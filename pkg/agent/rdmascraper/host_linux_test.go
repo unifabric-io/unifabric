@@ -266,13 +266,16 @@ func TestPhysicalNICForLaneMetrics(t *testing.T) {
 	}
 }
 
-func TestHostLaneMetrics(t *testing.T) {
+func TestHostPHYMetrics(t *testing.T) {
 	stats := selectEthtoolStats(map[string]uint64{
 		"rx_err_lane_0_phy": 0, "rx_err_lane_3_phy": 197217940, "rx_err_lane_10_phy": 17,
 		"rx_err_lane__phy": 1, "rx_err_lane_01_phy": 2, "rx_err_lane_x_phy": 3,
 		"rx_err_lane_1_phy_extra": 4, "tx_err_lane_1_phy": 5, "rx_prio3_pause": 42,
+		"rx_pcs_symbol_err_phy": 11, "rx_crc_errors_phy": 12, "rx_discards_phy": 0,
+		"rx_symbol_err_phy": 13, "tx_discards_phy": 14, "link_down_events_phy": 15,
+		"rx_corrected_bits_phy": 16, "rx_prio2_discards_phy": 17,
 	})
-	if len(stats) != 4 {
+	if len(stats) != 7 {
 		t.Fatalf("unexpected filtered stats: %v", stats)
 	}
 	scraper := NewRuntimeScraper(fakeFabricNodeClient{}, discardLogger(), config.NodeTopologyDiscoveryConfig{})
@@ -300,6 +303,27 @@ func TestHostLaneMetrics(t *testing.T) {
 	families, err := registry.Gather()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for name, value := range map[string]float64{
+		"unifabric_rx_pcs_symbol_err_phy_total": 11,
+		"unifabric_rx_crc_errors_phy_total":     12,
+		"unifabric_rx_discards_phy_total":       0,
+	} {
+		family := findMetricFamily(t, families, name)
+		if family.GetType() != dto.MetricType_COUNTER || len(family.Metric) != 1 {
+			t.Fatalf("unexpected PHY metric: %v", family)
+		}
+		m := family.Metric[0]
+		if m.GetCounter().GetValue() != value {
+			t.Fatalf("%s = %v, want %v", name, m, value)
+		}
+		assertLabel(t, m, "scope", "host")
+		assertLabel(t, m, "priority", "")
+		for _, label := range m.GetLabel() {
+			if label.GetName() == "lane" {
+				t.Fatalf("port metric %s has lane label", name)
+			}
+		}
 	}
 	want := map[string]float64{"0": 0, "3": 197217940, "10": 17}
 	lanes := findMetricFamily(t, families, "unifabric_rx_err_lane_phy_total")

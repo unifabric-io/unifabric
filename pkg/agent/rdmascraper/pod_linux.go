@@ -35,7 +35,7 @@ func (s *RuntimeScraper) collectPods(ctx context.Context, snapshot *ScrapeSnapsh
 
 func (s *RuntimeScraper) collectHostRDMAPod(snapshot *ScrapeSnapshot, hostSamples []MetricSample, workload WorkloadLabels) {
 	for _, sample := range hostSamples {
-		if sample.Name == "rdma_device_tos" || sample.Lane != "" {
+		if sample.Name == "rdma_device_tos" || sample.HostPHY {
 			continue
 		}
 		sample.Scope = MetricScopePod

@@ -195,7 +195,7 @@ func (s *RuntimeScraper) isPhysicalNIC(ifname string) bool {
 	return ok && err == nil
 }
 
-// Read priority and physical lane counters once per root netdev, even when
+// Read priority and physical port and lane counters once per root netdev, even when
 // multiple RDMA devices (including SMI devices) share it.
 func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, collection hostCollection) {
 	rootIfnames := collection.rootIfnames
@@ -218,12 +218,13 @@ func (s *RuntimeScraper) collectHostEthtool(snapshot *ScrapeSnapshot, collection
 			continue
 		}
 		for statName, statValue := range result.stats {
-			if lane, ok := rxLane(statName); ok {
+			if metric, lane := phyMetric(statName); metric != "" {
 				if !collection.physicalIfnames[ifname] {
 					continue
 				}
-				sample := s.hostSample(rxLaneErrorsMetric, float64(statValue), MetricSourceEthtool, "", ifname, ifname, "", "")
+				sample := s.hostSample(metric, float64(statValue), MetricSourceEthtool, "", ifname, ifname, "", "")
 				sample.Lane = lane
+				sample.HostPHY = true
 				snapshot.AddSample(sample)
 				continue
 			}

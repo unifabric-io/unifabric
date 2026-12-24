@@ -71,8 +71,10 @@ func (e *PrometheusEmitter) emitSample(nodeName string, sample MetricSample, ch 
 	labels := rdmaSampleLabelNames
 	values := sampleLabelValues(nodeName, sample)
 	valueType := prometheus.GaugeValue
-	if sample.Name == rxLaneErrorsMetric {
+	if sample.HostPHY {
 		valueType = prometheus.CounterValue
+	}
+	if sample.Lane != "" {
 		labels = laneLabelNames
 		values = append(values, sample.Lane)
 	}
