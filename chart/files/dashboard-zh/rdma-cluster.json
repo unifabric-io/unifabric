@@ -90,7 +90,7 @@
               },
               "editorMode": "code",
               "exemplar": false,
-              "expr": "count(count(unifabric_port_rcv_data{pod_name!=\"\",cluster=~\"$cluster\"}) by (node_name))",
+              "expr": "count(count by (node_name) (unifabric_port_oper_state{cluster=~\"${cluster:raw}\",scope=\"host\",is_root=\"true\",ifname!=\"\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\"}))",
               "format": "table",
               "instant": true,
               "legendFormat": "__auto",
@@ -153,7 +153,7 @@
               },
               "editorMode": "code",
               "exemplar": false,
-              "expr": "count(count by (topowner_kind, topowner_namespace, topowner_name) (unifabric_port_rcv_data{cluster=~\"$cluster\"}))",
+              "expr": "count(count by (topowner_kind, topowner_namespace, topowner_name) (unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",topowner_name!=\"\"}))",
               "format": "table",
               "instant": true,
               "legendFormat": "__auto",
@@ -216,7 +216,7 @@
               },
               "editorMode": "code",
               "exemplar": false,
-              "expr": "count(count(unifabric_port_rcv_data{pod_name!=\"\",cluster=~\"$cluster\"}) by (pod_name))",
+              "expr": "count(count(unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",pod_name!=\"\"}) by (pod_name))",
               "format": "table",
               "instant": true,
               "legendFormat": "__auto",
@@ -306,7 +306,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "sum(\n  rate(unifabric_port_rcv_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
+              "expr": "sum(\n  rate(unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
               "legendFormat": "读取",
               "range": true,
               "refId": "A"
@@ -394,7 +394,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "sum(\n  rate(unifabric_port_xmit_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
+              "expr": "sum(\n  rate(unifabric_port_xmit_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
               "legendFormat": "写入",
               "range": true,
               "refId": "A"
@@ -482,7 +482,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "sum by (node_name) (\n  rate(unifabric_port_rcv_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
+              "expr": "sum by (node_name) (\n  rate(unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
               "legendFormat": "__auto",
               "range": true,
               "refId": "A"
@@ -570,7 +570,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "sum by (node_name) (\n  rate(unifabric_port_xmit_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
+              "expr": "sum by (node_name) (\n  rate(unifabric_port_xmit_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8",
               "legendFormat": "__auto",
               "range": true,
               "refId": "A"
@@ -661,7 +661,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "sum by (node_name) (\n  rate(unifabric_port_rcv_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8\n/\nsum by (node_name) (unifabric_port_speed_mbps{is_root=\"true\",cluster=~\"$cluster\",host_rdma!=\"true\"} * 1000000 / 8) * 100",
+              "expr": "sum by (node_name) (\n  rate(unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8\n/\nsum by (node_name) (unifabric_port_speed_mbps{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",is_root=\"true\",host_rdma!=\"true\"} * 1000000 / 8) * 100",
               "legendFormat": "__auto",
               "range": true,
               "refId": "A"
@@ -752,7 +752,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "sum by (node_name) (\n  rate(unifabric_port_xmit_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8\n/\nsum by (node_name) (unifabric_port_speed_mbps{is_root=\"true\",cluster=~\"$cluster\",host_rdma!=\"true\"} * 1000000 / 8) * 100",
+              "expr": "sum by (node_name) (\n  rate(unifabric_port_xmit_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n) * 8\n/\nsum by (node_name) (unifabric_port_speed_mbps{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",is_root=\"true\",host_rdma!=\"true\"} * 1000000 / 8) * 100",
               "legendFormat": "__auto",
               "range": true,
               "refId": "A"
@@ -855,7 +855,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "topk(\n  10,\n  sum by (node_name) (\n    rate(unifabric_port_rcv_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n  ) * 8\n)",
+              "expr": "topk(\n  10,\n  sum by (node_name) (\n    rate(unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n  ) * 8\n)",
               "legendFormat": "{{node_name}}",
               "range": true,
               "refId": "A"
@@ -944,7 +944,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "topk(\n  10,\n  sum by (node_name) (\n    rate(unifabric_port_xmit_data{cluster=~\"$cluster\",host_rdma!=\"true\"}[$__rate_interval])\n  ) * 8\n)",
+              "expr": "topk(\n  10,\n  sum by (node_name) (\n    rate(unifabric_port_xmit_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\"}[$__rate_interval])\n  ) * 8\n)",
               "legendFormat": "{{node_name}}",
               "range": true,
               "refId": "A"
@@ -1033,7 +1033,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "topk(\n  10,\n  sum by (pod_namespace,pod_name) (\n    rate(unifabric_port_rcv_data{cluster=~\"$cluster\",host_rdma!=\"true\",pod_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
+              "expr": "topk(\n  10,\n  sum by (pod_namespace,pod_name) (\n    rate(unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\",pod_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
               "legendFormat": "{{pod_namespace}}/{{pod_name}}",
               "range": true,
               "refId": "A"
@@ -1122,7 +1122,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "topk(\n  10,\n  sum by (pod_namespace,pod_name) (\n    rate(unifabric_port_xmit_data{cluster=~\"$cluster\",host_rdma!=\"true\",pod_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
+              "expr": "topk(\n  10,\n  sum by (pod_namespace,pod_name) (\n    rate(unifabric_port_xmit_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\",pod_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
               "legendFormat": "{{pod_namespace}}/{{pod_name}}",
               "range": true,
               "refId": "A"
@@ -1210,7 +1210,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "topk(\n  10,\n  sum by (topowner_kind,topowner_namespace,topowner_name) (\n    rate(unifabric_port_rcv_data{cluster=~\"$cluster\", host_rdma!=\"true\", pod_name!=\"\", topowner_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
+              "expr": "topk(\n  10,\n  sum by (topowner_kind,topowner_namespace,topowner_name) (\n    rate(unifabric_port_rcv_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\",pod_name!=\"\",topowner_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
               "legendFormat": "{{topowner_kind}} - {{topowner_namespace}}/{{topowner_name}}",
               "range": true,
               "refId": "A"
@@ -1298,7 +1298,7 @@
                 "uid": "${datasource}"
               },
               "editorMode": "code",
-              "expr": "topk(\n  10,\n  sum by (topowner_kind,topowner_namespace,topowner_name) (\n    rate(unifabric_port_xmit_data{cluster=~\"$cluster\", host_rdma!=\"true\", pod_name!=\"\", topowner_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
+              "expr": "topk(\n  10,\n  sum by (topowner_kind,topowner_namespace,topowner_name) (\n    rate(unifabric_port_xmit_data{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",host_rdma!=\"true\",pod_name!=\"\",topowner_name!=\"\"}[$__rate_interval])\n  ) * 8\n)",
               "legendFormat": "{{topowner_kind}} - {{topowner_namespace}}/{{topowner_name}}",
               "range": true,
               "refId": "A"
@@ -1409,7 +1409,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (ifname,node_name) (\n    rate(unifabric_rx_pause{cluster=~\"$cluster\", pod_name=\"\", rdma_host!=\"true\"}[$__rate_interval])\n)",
+          "expr": "sum by (ifname,node_name) (\n    rate(unifabric_rx_pause{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{ifname}}",
@@ -1505,7 +1505,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (ifname,node_name) (\n    rate(unifabric_tx_pause{pod_name=\"\", cluster=~\"$cluster\", rdma_host!=\"true\"}[$__rate_interval])\n)",
+          "expr": "sum by (ifname,node_name) (\n    rate(unifabric_tx_pause{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{ifname}}",
@@ -1601,7 +1601,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (ifname,node_name) (\n    rate(unifabric_rx_discards{pod_name=\"\", cluster=~\"$cluster\", rdma_host!=\"true\"}[$__rate_interval])\n)",
+          "expr": "sum by (ifname,node_name) (\n    rate(unifabric_rx_discards{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{ifname}}",
@@ -1697,7 +1697,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_np_cnp_sent{pod_name=\"\", is_root=\"true\", cluster=~\"$cluster\"}[$__rate_interval])\n)",
+          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_np_cnp_sent{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{device}} / {{ifname}}",
@@ -1789,7 +1789,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_np_ecn_marked_roce_packets{pod_name=\"\", is_root=\"true\", cluster=~\"$cluster\"}[$__rate_interval])\n)",
+          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_np_ecn_marked_roce_packets{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{device}} / {{ifname}}",
@@ -1885,7 +1885,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_rp_cnp_handled{pod_name=\"\", is_root=\"true\", cluster=~\"$cluster\"}[$__rate_interval])\n)",
+          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_rp_cnp_handled{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{device}} / {{ifname}}",
@@ -1977,7 +1977,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_out_of_sequence{pod_name=\"\", is_root=\"true\", cluster=~\"$cluster\"}[$__rate_interval])\n)",
+          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_out_of_sequence{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{device}} / {{ifname}}",
@@ -2069,7 +2069,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_rp_cnp_ignored{pod_name=\"\", is_root=\"true\", cluster=~\"$cluster\"}[$__rate_interval])\n)",
+          "expr": "sum by (device,ifname, node_name) (\n    rate(unifabric_rp_cnp_ignored{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",pod_name=\"\",is_root=\"true\"}[$__rate_interval])\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{node_name}} / {{device}} / {{ifname}}",
@@ -2174,7 +2174,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "topk(10,\n  sum by (pod_namespace, pod_name, device) (\n    rate(unifabric_out_of_sequence{pod_name!=\"\", cluster=~\"$cluster\"}[$__rate_interval])\n  )\n)",
+          "expr": "topk(10,\n  sum by (pod_namespace, pod_name, device) (\n    rate(unifabric_out_of_sequence{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",pod_name!=\"\"}[$__rate_interval])\n  )\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{pod_namespace}} / {{pod_name}} - {{device}}",
@@ -2266,7 +2266,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "topk(10,\n  sum by (pod_namespace,pod_name,device) (\n    rate(unifabric_rx_discards{pod_name!=\"\",cluster=~\"$cluster\"}[$__rate_interval])\n  )\n)",
+          "expr": "topk(10,\n  sum by (pod_namespace,pod_name,device) (\n    rate(unifabric_rx_discards{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",parent_ifname=~\"$rdma_ifname\",pod_name!=\"\"}[$__rate_interval])\n  )\n)",
           "format": "time_series",
           "instant": false,
           "legendFormat": "{{pod_namespace}} / {{pod_name}} - {{device}}",
@@ -2275,6 +2275,391 @@
         }
       ],
       "title": "按 Pod 的读取丢弃（Top 10）",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 44
+      },
+      "id": 44,
+      "panels": [],
+      "title": "物理层 PHY 错误计数速率",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "按宿主机物理网卡聚合所有 RX lane 的 Counter 增量速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 3,
+          "min": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "cps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 45
+      },
+      "id": 45,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "exemplar": false,
+          "expr": "sum by (node_name, ifname) (\n  rate(unifabric_rx_err_lane_phy_total{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",scope=\"host\",source=\"ethtool\",is_root=\"true\",pod_name=\"\"}[$__rate_interval])\n)",
+          "format": "time_series",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "legendFormat": "{{node_name}} / {{ifname}}"
+        }
+      ],
+      "title": "RX Lane PHY 错误速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "按节点和物理网卡显示 RX PCS Symbol 错误 Counter 增量速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 3,
+          "min": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "cps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 45
+      },
+      "id": 46,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "exemplar": false,
+          "expr": "sum by (node_name, ifname) (\n  rate(unifabric_rx_pcs_symbol_err_phy_total{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",scope=\"host\",source=\"ethtool\",is_root=\"true\",pod_name=\"\"}[$__rate_interval])\n)",
+          "format": "time_series",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "legendFormat": "{{node_name}} / {{ifname}}"
+        }
+      ],
+      "title": "RX PCS Symbol 错误速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "按节点和物理网卡显示 RX CRC 错误 Counter 增量速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 3,
+          "min": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "cps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 54
+      },
+      "id": 47,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "exemplar": false,
+          "expr": "sum by (node_name, ifname) (\n  rate(unifabric_rx_crc_errors_phy_total{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",scope=\"host\",source=\"ethtool\",is_root=\"true\",pod_name=\"\"}[$__rate_interval])\n)",
+          "format": "time_series",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "legendFormat": "{{node_name}} / {{ifname}}"
+        }
+      ],
+      "title": "RX CRC 错误速率",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "按节点和物理网卡显示 RX Discards Counter 增量速率。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 3,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 3,
+          "min": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "cps"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 54
+      },
+      "id": 48,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "exemplar": false,
+          "expr": "sum by (node_name, ifname) (\n  rate(unifabric_rx_discards_phy_total{cluster=~\"${cluster:raw}\",node_name=~\"$rdma_node\",ifname=~\"$rdma_ifname\",scope=\"host\",source=\"ethtool\",is_root=\"true\",pod_name=\"\"}[$__rate_interval])\n)",
+          "format": "time_series",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "legendFormat": "{{node_name}} / {{ifname}}"
+        }
+      ],
+      "title": "RX Discards 速率",
       "type": "timeseries"
     }
   ],
@@ -2308,17 +2693,12 @@
         "type": "datasource"
       },
       {
-        "current": {
-          "isNone": true,
-          "selected": false,
-          "text": "None",
-          "value": ""
-        },
+        "current": {},
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(global_cluster_info, cluster_name)",
+        "definition": "query_result(count by (cluster_name) (global_cluster_info) or label_replace(vector(1) unless on() global_cluster_info, \"cluster_name\", \"本地集群\", \"\", \"\"))",
         "hide": 0,
         "includeAll": false,
         "label": "集群",
@@ -2326,40 +2706,91 @@
         "name": "cluster_name",
         "options": [],
         "query": {
-          "query": "label_values(global_cluster_info, cluster_name)",
+          "query": "query_result(count by (cluster_name) (global_cluster_info) or label_replace(vector(1) unless on() global_cluster_info, \"cluster_name\", \"本地集群\", \"\", \"\"))",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,
-        "regex": "",
+        "regex": "/cluster_name=\"([^\"]+)\"/",
         "skipUrlSync": false,
         "sort": 0,
         "type": "query"
       },
       {
-        "current": {
-          "isNone": true,
-          "selected": false,
-          "text": "None",
-          "value": ""
-        },
+        "current": {},
         "datasource": {
           "type": "prometheus",
           "uid": "${datasource}"
         },
-        "definition": "label_values(global_cluster_info{cluster_name=\"$cluster_name\"}, cluster)",
+        "definition": "query_result(count by (cluster) (global_cluster_info{cluster_name=\"$cluster_name\"}) or label_replace(vector(1) unless on() global_cluster_info, \"cluster\", \"^$\", \"\", \"\"))",
         "hide": 2,
         "includeAll": false,
         "multi": false,
         "name": "cluster",
         "options": [],
         "query": {
-          "query": "label_values(global_cluster_info{cluster_name=\"$cluster_name\"}, cluster)",
+          "query": "query_result(count by (cluster) (global_cluster_info{cluster_name=\"$cluster_name\"}) or label_replace(vector(1) unless on() global_cluster_info, \"cluster\", \"^$\", \"\", \"\"))",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "regex": "/cluster=\"([^\"]+)\"/",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(unifabric_port_oper_state{cluster=~\"${cluster:raw}\",scope=\"host\",is_root=\"true\",ifname!=\"\",node_name!=\"\"}, node_name)",
+        "hide": 0,
+        "includeAll": true,
+        "allValue": ".*",
+        "label": "节点",
+        "multi": true,
+        "name": "rdma_node",
+        "options": [],
+        "query": {
+          "query": "label_values(unifabric_port_oper_state{cluster=~\"${cluster:raw}\",scope=\"host\",is_root=\"true\",ifname!=\"\",node_name!=\"\"}, node_name)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,
         "regex": "",
         "skipUrlSync": false,
-        "sort": 0,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(unifabric_port_oper_state{cluster=~\"${cluster:raw}\",scope=\"host\",is_root=\"true\",ifname!=\"\",node_name=~\"$rdma_node\"}, ifname)",
+        "hide": 0,
+        "includeAll": true,
+        "allValue": ".*",
+        "label": "网卡",
+        "multi": true,
+        "name": "rdma_ifname",
+        "options": [],
+        "query": {
+          "query": "label_values(unifabric_port_oper_state{cluster=~\"${cluster:raw}\",scope=\"host\",is_root=\"true\",ifname!=\"\",node_name=~\"$rdma_node\"}, ifname)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
         "type": "query"
       }
     ]
