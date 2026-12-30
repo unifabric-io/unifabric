@@ -43,6 +43,8 @@ func (s *ScrapeSnapshot) AddWarning(warning ScrapeWarning) {
 	s.Warnings = append(s.Warnings, warning)
 }
 
+const rxLaneErrorsMetric = "rx_err_lane_phy_total"
+
 type MetricSample struct {
 	Name   string
 	Value  float64
@@ -54,6 +56,8 @@ type MetricSample struct {
 	ParentIfname string
 	Port         string
 	Priority     string
+	Lane         string
+	HostPHY      bool
 	IsRoot       bool
 	Kind         string
 

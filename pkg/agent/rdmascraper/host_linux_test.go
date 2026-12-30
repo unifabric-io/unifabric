@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/unifabric-io/unifabric/pkg/api/v1beta1"
 	"github.com/unifabric-io/unifabric/pkg/config"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -239,6 +240,126 @@ type snapshotScraper struct {
 
 func (s snapshotScraper) Scrape(context.Context) (ScrapeSnapshot, error) {
 	return s.snapshot, nil
+}
+
+func TestPhysicalNICForLaneMetrics(t *testing.T) {
+	root := t.TempDir()
+	paths := createFakeHostSysfs(t, root)
+	s := &RuntimeScraper{paths: paths}
+	if s.isPhysicalNIC("eth1") {
+		t.Fatal("virtual netdev accepted")
+	}
+	addFakeHostVF(t, root, paths)
+	for _, name := range []string{"eth1", "eth1v0"} {
+		symlink(t, "/sys/bus/pci", s.netDevicePath(name, "device", "subsystem"))
+	}
+	if !s.isPhysicalNIC("eth1") || s.isPhysicalNIC("eth1v0") {
+		t.Fatal("incorrect PCI PF or VF classification")
+	}
+	writeFile(t, s.netDevicePath("eth1", "phys_port_name"), "p0\n")
+	if !s.isPhysicalNIC("eth1") {
+		t.Fatal("physical uplink excluded")
+	}
+	writeFile(t, s.netDevicePath("eth1", "phys_port_name"), "pf0vf1\n")
+	if s.isPhysicalNIC("eth1") {
+		t.Fatal("VF representor accepted")
+	}
+}
+
+func TestHostPHYMetrics(t *testing.T) {
+	stats := selectEthtoolStats(map[string]uint64{
+		"rx_err_lane_0_phy": 0, "rx_err_lane_3_phy": 197217940, "rx_err_lane_10_phy": 17,
+		"rx_err_lane__phy": 1, "rx_err_lane_01_phy": 2, "rx_err_lane_x_phy": 3,
+		"rx_err_lane_1_phy_extra": 4, "tx_err_lane_1_phy": 5, "rx_prio3_pause": 42,
+		"rx_pcs_symbol_err_phy": 11, "rx_crc_errors_phy": 12, "rx_discards_phy": 0,
+		"rx_symbol_err_phy": 13, "tx_discards_phy": 14, "link_down_events_phy": 15,
+		"rx_corrected_bits_phy": 16, "rx_prio2_discards_phy": 17,
+	})
+	if len(stats) != 7 {
+		t.Fatalf("unexpected filtered stats: %v", stats)
+	}
+	scraper := NewRuntimeScraper(fakeFabricNodeClient{}, discardLogger(), config.NodeTopologyDiscoveryConfig{})
+	scraper.paths.hostNetNSPath = "/host/proc/1/ns/net"
+	scraper.ethtoolStats.fetch = func(string, []string) (map[string]ethtoolStatsResult, error) {
+		return map[string]ethtoolStatsResult{"ibP2p3s0": {stats: stats}}, nil
+	}
+	snapshot := ScrapeSnapshot{NodeName: "node-1"}
+	collection := hostCollection{rootIfnames: []string{"ibP2p3s0"}}
+	var virtual ScrapeSnapshot
+	scraper.collectHostEthtool(&virtual, collection)
+	if len(virtual.Samples) != 1 || virtual.Samples[0].Name != "rx_pause" {
+		t.Fatalf("unexpected virtual interface samples: %v", virtual.Samples)
+	}
+	collection.physicalIfnames = map[string]bool{"ibP2p3s0": true}
+	scraper.collectHostEthtool(&snapshot, collection)
+	var pod ScrapeSnapshot
+	scraper.collectHostRDMAPod(&pod, snapshot.Samples, WorkloadLabels{HostRDMA: true})
+	if len(pod.Samples) != 1 || pod.Samples[0].Name != "rx_pause" {
+		t.Fatalf("expected only the priority sample for the host RDMA pod, got %v", pod.Samples)
+	}
+
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(NewCollector(snapshotScraper{snapshot: snapshot}, discardLogger()))
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]float64{
+		"unifabric_rx_pcs_symbol_err_phy_total": 11,
+		"unifabric_rx_crc_errors_phy_total":     12,
+		"unifabric_rx_discards_phy_total":       0,
+	} {
+		family := findMetricFamily(t, families, name)
+		if family.GetType() != dto.MetricType_COUNTER || len(family.Metric) != 1 {
+			t.Fatalf("unexpected PHY metric: %v", family)
+		}
+		m := family.Metric[0]
+		if m.GetCounter().GetValue() != value {
+			t.Fatalf("%s = %v, want %v", name, m, value)
+		}
+		assertLabel(t, m, "scope", "host")
+		assertLabel(t, m, "priority", "")
+		for _, label := range m.GetLabel() {
+			if label.GetName() == "lane" {
+				t.Fatalf("port metric %s has lane label", name)
+			}
+		}
+	}
+	want := map[string]float64{"0": 0, "3": 197217940, "10": 17}
+	lanes := findMetricFamily(t, families, "unifabric_rx_err_lane_phy_total")
+	if lanes.GetType() != dto.MetricType_COUNTER {
+		t.Fatalf("lane metric type = %v, want counter", lanes.GetType())
+	}
+	for _, m := range lanes.GetMetric() {
+		assertLabel(t, m, "ifname", "ibP2p3s0")
+		assertLabel(t, m, "scope", "host")
+		assertLabel(t, m, "source", "ethtool")
+		assertLabel(t, m, "priority", "")
+		for _, label := range m.GetLabel() {
+			if label.GetName() != "lane" {
+				continue
+			}
+			lane := label.GetValue()
+			if v, ok := want[lane]; !ok || v != m.GetCounter().GetValue() {
+				t.Fatalf("unexpected lane sample %v", m)
+			}
+			delete(want, lane)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing lanes: %v", want)
+	}
+	pauseFamily := findMetricFamily(t, families, "unifabric_rx_pause")
+	if pauseFamily.GetType() != dto.MetricType_GAUGE {
+		t.Fatalf("pause metric type = %v, want gauge", pauseFamily.GetType())
+	}
+	pause := pauseFamily.GetMetric()[0]
+	assertLabel(t, pause, "priority", "3")
+	for _, label := range pause.GetLabel() {
+		if label.GetName() == "lane" {
+			t.Fatal("priority sample has lane label")
+		}
+	}
 }
 
 func TestRuntimeScraperDeduplicatesHostEthtoolSamplesForSMIDevices(t *testing.T) {

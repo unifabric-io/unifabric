@@ -95,7 +95,7 @@ Host scraping enters the host mount namespace when configured, then scans
 4. Reads `hw_counters` and `counters` for each port.
 5. Reads interface metrics: `port_speed_mbps`, `port_mtu`, and `port_oper_state`.
 6. Reads the device traffic class as `rdma_device_tos`.
-7. Reads ethtool priority counters for root interfaces only.
+7. Reads ethtool priority and port and per-lane PHY counters for root interfaces only.
 
 `port_xmit_data` and `port_rcv_data` values are multiplied by 4 while reading. This
 matches the kernel counter unit conversion.
@@ -105,8 +105,7 @@ matches the kernel counter unit conversion.
 Pod scraping depends on `FabricNode.status.rdmaPods`.
 
 For host RDMA Pods, the collector duplicates the host samples as Pod-scoped samples
-and attaches the workload labels from the Pod entry. `rdma_device_tos` is not
-duplicated for host RDMA Pods.
+and attaches the workload labels from the Pod entry. Device ToS and PHY counters remain host-only.
 
 For non-host RDMA Pods, the collector:
 
@@ -122,7 +121,7 @@ currently supports `containerd://` IDs only.
 
 ### Metric model
 
-Every RDMA sample is a Prometheus gauge. Metric names receive the `unifabric_` prefix
+Host ethtool PHY metrics are Prometheus counters. Other RDMA metrics remain gauges. Metric names receive the `unifabric_` prefix
 unless the sample name already has it. Examples:
 
 - `unifabric_port_rcv_data`
@@ -135,6 +134,10 @@ unless the sample name already has it. Examples:
 - `unifabric_tx_pause`
 - `unifabric_rx_discards`
 - `unifabric_tx_discards`
+- `unifabric_rx_err_lane_phy_total`
+- `unifabric_rx_pcs_symbol_err_phy_total`
+- `unifabric_rx_crc_errors_phy_total`
+- `unifabric_rx_discards_phy_total`
 
 The collector also emits `unifabric_node_info{unifabric_node_name="<node>"} 1`.
 
@@ -155,6 +158,10 @@ All RDMA samples share this label set:
 | `kind` | `scaleOut`, `storage`, `scaleUp`, or empty. |
 | `scope` | `host` or `pod`. |
 | `source` | `hw_counters`, `counters`, `interface`, `device`, or `ethtool`. |
+
+These four PHY counters are limited to physical host PCI NICs. Only `unifabric_rx_err_lane_phy_total` has a `lane` label, mapped from `rx_err_lane_<N>_phy`. The other three count PCS symbol errors, RX CRC errors and RX discards per interface. Missing fields are omitted. Disabled ports may report zero, so check `unifabric_port_oper_state` by node and interface.
+
+Generic symbol errors, TX discards and link-down events use the existing RDMA sysfs `symbol_error`, `port_xmit_discards` and `link_downed` counters. Their scope may differ from ethtool statistics. Avoid adding port RX discards to per-priority discards because they can overlap.
 
 ### Interface kind labeling
 

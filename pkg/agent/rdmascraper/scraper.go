@@ -20,8 +20,9 @@ type RuntimeScraper struct {
 }
 
 type hostCollection struct {
-	pciToPfIfname map[string]string
-	rootIfnames   []string
+	pciToPfIfname   map[string]string
+	rootIfnames     []string
+	physicalIfnames map[string]bool
 }
 
 func NewRuntimeScraper(fabricNode fabricnode.Interface, logger *slog.Logger, topologyConfig config.NodeTopologyDiscoveryConfig) *RuntimeScraper {
