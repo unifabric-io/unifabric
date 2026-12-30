@@ -19,7 +19,7 @@ import (
 // cache, and the enriched documents land in the Elasticsearch data stream.
 func SFlowPipeline() (bool, string) {
 	stdout, err := kube.Run(false, "kubectl", "-n", "unifabric-system", "get", "pod",
-		"-l", "app.kubernetes.io/component=unifabric-elasticsearch",
+		"-l", "app=e2e-elasticsearch",
 		"-o", "jsonpath={.items[0].metadata.name}")
 	pod := strings.TrimSpace(stdout)
 	if err != nil || pod == "" {

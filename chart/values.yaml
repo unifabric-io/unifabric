@@ -658,28 +658,34 @@ ebpfFlowEventCollector:
       # -- Tolerations for the bundled ClickHouse Pod.
       tolerations: []
   elasticsearch:
-    # -- Write send events to Elasticsearch as a data stream.
+    # -- Write enabled sFlow and RDMA event streams to external Elasticsearch.
     enabled: false
-    # -- HTTP endpoints of an external Elasticsearch, for example http://elasticsearch.data.svc:9200. Leave empty to deploy the bundled test instance described under bundled instead.
+    # -- HTTP or HTTPS endpoints of one external Elasticsearch cluster. Required when using this exporter.
     endpoints: []
     # -- Elasticsearch user.
     user: elastic
-    # -- Elasticsearch password. Defaults to rdma-flow for the bundled test instance. Prefer existingSecret for an external cluster.
+    # -- Elasticsearch password. Prefer existingSecret.
     password: ""
-    # -- Existing Secret with a password key used instead of password.
+    # -- Existing Secret in the release namespace containing the Elasticsearch password.
     existingSecret: ""
-    # -- Data stream receiving the documents.
-    index: rdma-sends
+    # -- Password key in existingSecret.
+    existingSecretKey: "password"
+    tls:
+      # -- Secret in the release namespace containing the PEM CA bundle for external HTTPS endpoints. Leave empty to use the system trust store.
+      caSecretName: ""
+      # -- Key in the CA Secret. Only this key is mounted in the Collector Pod.
+      caSecretKey: ca.crt
+    # -- Data stream for host eBPF RDMA send events. Switch sFlow uses sflow.elasticsearch.index.
+    index: unifabric-node-ebpf-flow
     schema:
-      # -- Write the index template and ILM policy of the data stream before the Collector starts. The template maps every attribute as keyword or number, disables dynamic mapping and uses date_nanos timestamps.
+      # -- Run the controller image's Go schema command before Helm install and upgrade. Disable for externally managed templates and ILM policies.
       create: true
-      image:
-        # -- curl image used by the schema init container against an external Elasticsearch. The bundled instance applies the schema from its own Pod.
-        registry: docker.io
-        # -- curl image repository.
-        repository: curlimages/curl
-        # -- curl image tag.
-        tag: 8.10.1
+      # -- Optional schema user. Defaults to the exporter user.
+      user: ""
+      # -- Optional pre-existing schema password Secret. Defaults to the exporter credentials.
+      existingSecret: ""
+      # -- Password key in the schema password Secret.
+      existingSecretKey: "password"
       # -- Refresh interval of the backing indices.
       refreshInterval: 30s
       ilm:
@@ -692,54 +698,3 @@ ebpfFlowEventCollector:
     grafanaDatasource:
       # -- Create a GrafanaDatasource for the data stream so the RDMA Pod and Workload send-detail panels work. Requires grafanaDashboard.kind GrafanaDashboard.
       enabled: true
-    # -- Bundled single node Elasticsearch deployed only when endpoints is empty. FOR TESTING ONLY: single node, security without TLS, fixed credentials, disk watermarks disabled.
-    bundled:
-      image:
-        # -- Bundled Elasticsearch image registry.
-        registry: docker.elastic.co
-        # -- Bundled Elasticsearch image repository.
-        repository: elasticsearch/elasticsearch
-        # -- Bundled Elasticsearch image tag.
-        tag: 8.15.3
-        # -- Bundled Elasticsearch image pull policy.
-        pullPolicy: IfNotPresent
-      sysctlImage:
-        # -- busybox image used by the privileged init container raising vm.max_map_count.
-        registry: docker.io
-        # -- busybox image repository.
-        repository: library/busybox
-        # -- busybox image tag.
-        tag: "1.36"
-      exporter:
-        # -- Run the elasticsearch-exporter sidecar exposing elasticsearch_* metrics on port 9114 for the dashboards.
-        enabled: true
-        image:
-          # -- elasticsearch-exporter image registry.
-          registry: quay.io
-          # -- elasticsearch-exporter image repository.
-          repository: prometheuscommunity/elasticsearch-exporter
-          # -- elasticsearch-exporter image tag.
-          tag: v1.7.0
-      # -- JVM heap passed as -Xms and -Xmx. Keep it at half of the memory limit or less.
-      javaHeap: 2g
-      persistence:
-        # -- Keep the data directory on a PersistentVolumeClaim. false uses an emptyDir and loses data on Pod recreation.
-        enabled: false
-        # -- Size of the claim, or of the emptyDir limit when persistence is disabled.
-        size: 20Gi
-        # -- StorageClass of the claim. Empty uses the cluster default class.
-        storageClassName: ""
-        # -- Existing PersistentVolumeClaim to mount instead of creating one.
-        existingClaim: ""
-      # -- Bundled Elasticsearch container resources.
-      resources:
-        requests:
-          cpu: "1"
-          memory: 3Gi
-        limits:
-          cpu: "2"
-          memory: 4Gi
-      # -- Node selector for the bundled Elasticsearch Pod.
-      nodeSelector: {}
-      # -- Tolerations for the bundled Elasticsearch Pod.
-      tolerations: []

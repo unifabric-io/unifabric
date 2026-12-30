@@ -1,0 +1,120 @@
+{
+  "dynamic": false,
+  "properties": {
+    "@timestamp": {
+      "type": "date_nanos"
+    },
+    "message": {
+      "type": "keyword"
+    },
+    "event": {
+      "properties": {
+        "action": {
+          "type": "keyword"
+        }
+      }
+    },
+    "log": {
+      "properties": {
+        "level": {
+          "type": "keyword"
+        }
+      }
+    },
+    "agent": {
+      "properties": {
+        "name": {
+          "type": "keyword"
+        }
+      }
+    },
+    "service": {
+      "properties": {
+        "name": {
+          "type": "keyword"
+        }
+      }
+    },
+    "sequence_num": {
+      "type": "long"
+    },
+    "sampling_rate": {
+      "type": "long"
+    },
+    "sampler_ip": {
+      "type": "keyword"
+    },
+    "bytes": {
+      "type": "long"
+    },
+    "packets": {
+      "type": "long"
+    },
+    "scaled_bytes": {
+      "type": "long"
+    },
+    "scaled_packets": {
+      "type": "long"
+    },
+    "proto": {
+      "type": "integer"
+    },
+    "protocol": {
+      "type": "keyword"
+    },
+    "src_ip": {
+      "type": "keyword"
+    },
+    "dst_ip": {
+      "type": "keyword"
+    },
+    "src_port": {
+      "type": "integer"
+    },
+    "dst_port": {
+      "type": "integer"
+    },
+    "src_pod_namespace": {
+      "type": "keyword"
+    },
+    "src_pod_name": {
+      "type": "keyword"
+    },
+    "src_node_name": {
+      "type": "keyword"
+    },
+    "src_pod_top_owner_kind": {
+      "type": "keyword"
+    },
+    "src_pod_top_owner_namespace": {
+      "type": "keyword"
+    },
+    "src_pod_top_owner_name": {
+      "type": "keyword"
+    },
+    "src_workload": {
+      "type": "keyword"
+    },
+    "dst_pod_namespace": {
+      "type": "keyword"
+    },
+    "dst_pod_name": {
+      "type": "keyword"
+    },
+    "dst_node_name": {
+      "type": "keyword"
+    },
+    "dst_pod_top_owner_kind": {
+      "type": "keyword"
+    },
+    "dst_pod_top_owner_namespace": {
+      "type": "keyword"
+    },
+    "dst_pod_top_owner_name": {
+      "type": "keyword"
+    },
+    "dst_workload": {
+      "type": "keyword"
+    }
+  }
+}

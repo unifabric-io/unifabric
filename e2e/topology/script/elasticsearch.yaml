@@ -1,0 +1,60 @@
+# Disposable external backend for the sFlow E2E scenario. Installed before Helm.
+apiVersion: v1
+kind: Service
+metadata:
+  name: e2e-elasticsearch
+spec:
+  selector:
+    app: e2e-elasticsearch
+  ports:
+    - port: 9200
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: e2e-elasticsearch
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: e2e-elasticsearch
+  template:
+    metadata:
+      labels:
+        app: e2e-elasticsearch
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node-gpu-4
+      automountServiceAccountToken: false
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+          env:
+            - name: discovery.type
+              value: single-node
+            - name: node.store.allow_mmap
+              value: "false"
+            - name: xpack.security.enabled
+              value: "true"
+            - name: xpack.security.http.ssl.enabled
+              value: "false"
+            - name: xpack.security.transport.ssl.enabled
+              value: "false"
+            - name: ELASTIC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: e2e-elasticsearch
+                  key: password
+            - name: ES_JAVA_OPTS
+              value: -Xms1g -Xmx1g
+          resources:
+            requests:
+              memory: 2Gi
+            limits:
+              memory: 2Gi
+          readinessProbe:
+            exec:
+              command: [sh, -c, 'curl -fsS -u "elastic:$ELASTIC_PASSWORD" http://localhost:9200/_cluster/health >/dev/null']
+            periodSeconds: 5

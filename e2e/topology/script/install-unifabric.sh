@@ -141,6 +141,14 @@ if [[ ! -d "${CHART_PATH}" ]]; then
   exit 2
 fi
 
+# The schema hook connects to an external cluster before Helm installs the release.
+kubectl create namespace unifabric-system --dry-run=client -o yaml | kubectl apply -f -
+if [[ -z "$(kubectl -n unifabric-system get secret e2e-elasticsearch --ignore-not-found -o name)" ]]; then
+  openssl rand -hex 24 | tr -d '\n' | kubectl -n unifabric-system create secret generic e2e-elasticsearch --from-file=password=/dev/stdin
+fi
+kubectl -n unifabric-system apply -f "${SCRIPT_DIR}/elasticsearch.yaml"
+kubectl -n unifabric-system rollout status deployment/e2e-elasticsearch --timeout=5m
+
 HELM_ARGS=(
   upgrade --install unifabric "${CHART_PATH}"
   --namespace unifabric-system
@@ -177,7 +185,8 @@ HELM_ARGS=(
   --set-string sflow.service.type=NodePort
   --set sflow.service.nodePort="${SFLOW_NODE_PORT}"
   --set ebpfFlowEventCollector.elasticsearch.enabled=true
-  --set-string "ebpfFlowEventCollector.elasticsearch.bundled.nodeSelector.kubernetes\\.io/hostname=node-gpu-4"
+  --set-string 'ebpfFlowEventCollector.elasticsearch.endpoints[0]=http://e2e-elasticsearch:9200'
+  --set-string ebpfFlowEventCollector.elasticsearch.existingSecret=e2e-elasticsearch
   --set grafanaDashboard.enabled=true
   --set-string grafanaDashboard.kind=GrafanaDashboard
 

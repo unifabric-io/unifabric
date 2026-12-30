@@ -15,12 +15,30 @@
 {{- $name := include "unifabric.ebpfFlowEventCollectorName" . }}
 {{- $memoryLimitMib := include "unifabric.ebpfFlowEventCollector.memoryLimitMib" . | int }}
 {{- $chEndpoint := include "unifabric.ebpfFlow.clickhouseEndpoint" . }}
-{{- $esEndpoints := include "unifabric.ebpfFlow.elasticsearchEndpoints" . }}
+{{- if and $es.enabled (not $es.endpoints) }}
+{{- fail "ebpfFlowEventCollector.elasticsearch.endpoints is required for external Elasticsearch" }}
+{{- end }}
+{{- if and $es.enabled $sflowCollector .Values.agent.ebpfFlow.flowEvents.enabled (eq $es.index $sflowEs.index) }}
+{{- fail "sFlow and RDMA require distinct Elasticsearch data stream names" }}
+{{- end }}
 {{- $chSecret := include "unifabric.ebpfFlow.clickhouseSecretName" . }}
 {{- $chKey := include "unifabric.ebpfFlow.clickhouseSecretKey" . }}
 {{- $esSecret := include "unifabric.ebpfFlow.elasticsearchSecretName" . }}
 {{- $esKey := include "unifabric.ebpfFlow.elasticsearchSecretKey" . }}
-{{- $esBundled := include "unifabric.ebpfFlow.elasticsearchBundled" . }}
+{{- $esTLS := $es.tls | default dict }}
+{{- $caSecret := and $es.enabled $esTLS.caSecretName }}
+{{- $caKey := $esTLS.caSecretKey | default "ca.crt" }}
+{{- $caPath := "/etc/elasticsearch-ca/ca.crt" }}
+{{- if $es.enabled }}
+{{- range $endpoint := $es.endpoints }}
+{{- if not (regexMatch `^https?://[^/?#@\s]+(/[^?#\s]*)?$` $endpoint) }}
+{{- fail "Elasticsearch endpoints must be HTTP or HTTPS URLs without credentials" }}
+{{- end }}
+{{- if and $caSecret (not (hasPrefix "https://" $endpoint)) }}
+{{- fail "ebpfFlowEventCollector.elasticsearch.tls.caSecretName requires external HTTPS endpoints" }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -80,191 +98,6 @@ data:
     ORDER BY (src_pod_namespace, src_pod_name, dst_pod_namespace, dst_pod_name, Timestamp)
     TTL TimestampTime + INTERVAL {{ $ch.ttlDays }} DAY;
   {{- end }}
-  {{- if and $es.enabled $es.schema.create }}
-  # Applied against Elasticsearch before the Collector starts, and by the
-  # bundled instance from its own Pod because a template is cluster state
-  # that vanishes with an emptyDir. Both PUTs are idempotent overwrites.
-  # Expects ES_URL, ES_USER and ES_PASSWORD in the environment.
-  es-setup.sh: |
-    #!/bin/sh
-    set -eu
-    until curl -fsS -u "$ES_USER:$ES_PASSWORD" \
-        "$ES_URL/_cluster/health?wait_for_status=yellow&timeout=5s" >/dev/null 2>&1
-    do
-      echo "waiting for elasticsearch at $ES_URL"
-      sleep 5
-    done
-    curl -fsS -u "$ES_USER:$ES_PASSWORD" -X PUT "$ES_URL/_ilm/policy/{{ $es.index }}" \
-      -H 'Content-Type: application/json' --data-binary @/etc/otelcol/es-ilm.json
-    echo
-    curl -fsS -u "$ES_USER:$ES_PASSWORD" -X PUT "$ES_URL/_index_template/{{ $es.index }}" \
-      -H 'Content-Type: application/json' --data-binary @/etc/otelcol/es-template.json
-    echo
-    {{- if $sflowCollector }}
-    curl -fsS -u "$ES_USER:$ES_PASSWORD" -X PUT "$ES_URL/_ilm/policy/{{ $sflowEs.index }}" \
-      -H 'Content-Type: application/json' --data-binary @/etc/otelcol/es-sflow-ilm.json
-    echo
-    curl -fsS -u "$ES_USER:$ES_PASSWORD" -X PUT "$ES_URL/_index_template/{{ $sflowEs.index }}" \
-      -H 'Content-Type: application/json' --data-binary @/etc/otelcol/es-sflow-template.json
-    echo
-    {{- end }}
-    echo "elasticsearch schema applied"
-  es-ilm.json: |
-    {
-      "policy": {
-        "phases": {
-          "hot": {
-            "actions": {
-              "rollover": {
-                "max_age": {{ $es.schema.ilm.rolloverMaxAge | quote }},
-                "max_primary_shard_size": {{ $es.schema.ilm.rolloverMaxPrimaryShardSize | quote }}
-              }
-            }
-          },
-          "delete": {
-            "min_age": {{ $es.schema.ilm.deleteMinAge | quote }},
-            "actions": {
-              "delete": {}
-            }
-          }
-        }
-      }
-    }
-  # Fields match the attributes written by pkg/agent/ebpfflow/otel.go and the
-  # typed ClickHouse columns. The ecs mapping mode flattens attributes to the
-  # document root and adds @timestamp, message, event.action, log.level,
-  # agent.name, service.name and kubernetes.node.name. dynamic is off, so a
-  # new attribute needs a field here followed by a _rollover.
-  es-template.json: |
-    {
-      "index_patterns": [{{ $es.index | quote }}],
-      "data_stream": {},
-      "priority": 500,
-      "template": {
-        "settings": {
-          "index.number_of_shards": 1,
-          "index.number_of_replicas": 0,
-          "index.refresh_interval": {{ $es.schema.refreshInterval | quote }},
-          "index.codec": "best_compression",
-          "index.lifecycle.name": {{ $es.index | quote }}
-        },
-        "mappings": {
-          "dynamic": false,
-          "properties": {
-            "@timestamp": {"type": "date_nanos"},
-            "message": {"type": "keyword"},
-            "event": {"properties": {"action": {"type": "keyword"}}},
-            "log": {"properties": {"level": {"type": "keyword"}}},
-            "agent": {"properties": {"name": {"type": "keyword"}}},
-            "service": {"properties": {"name": {"type": "keyword"}}},
-            "kubernetes": {
-              "properties": {
-                "node": {"properties": {"name": {"type": "keyword"}}}
-              }
-            },
-            "node": {"type": "keyword"},
-            "tgid": {"type": "integer"},
-            "qpn": {"type": "integer"},
-            "bytes": {"type": "long"},
-            "wrs": {"type": "integer"},
-            "count": {"type": "integer"},
-            "kind": {"type": "keyword"},
-            "src_device": {"type": "keyword"},
-            "dst_device": {"type": "keyword"},
-            "src_pod_namespace": {"type": "keyword"},
-            "src_pod_name": {"type": "keyword"},
-            "src_pod_top_owner_kind": {"type": "keyword"},
-            "src_pod_top_owner_namespace": {"type": "keyword"},
-            "src_pod_top_owner_name": {"type": "keyword"},
-            "dst_pod_namespace": {"type": "keyword"},
-            "dst_pod_name": {"type": "keyword"},
-            "dst_pod_top_owner_kind": {"type": "keyword"},
-            "dst_pod_top_owner_namespace": {"type": "keyword"},
-            "dst_pod_top_owner_name": {"type": "keyword"}
-          }
-        }
-      }
-    }
-  {{- if $sflowCollector }}
-  es-sflow-ilm.json: |
-    {
-      "policy": {
-        "phases": {
-          "hot": {
-            "actions": {
-              "rollover": {
-                "max_age": {{ $sflowEs.schema.ilm.rolloverMaxAge | quote }},
-                "max_primary_shard_size": {{ $sflowEs.schema.ilm.rolloverMaxPrimaryShardSize | quote }}
-              }
-            }
-          },
-          "delete": {
-            "min_age": {{ $sflowEs.schema.ilm.deleteMinAge | quote }},
-            "actions": {
-              "delete": {}
-            }
-          }
-        }
-      }
-    }
-  # Fields match the attributes written by pkg/sflow/otel.go. The ecs
-  # mapping mode flattens attributes to the document root. dynamic is off,
-  # so a new attribute needs a field here followed by a _rollover.
-  es-sflow-template.json: |
-    {
-      "index_patterns": [{{ $sflowEs.index | quote }}],
-      "data_stream": {},
-      "priority": 500,
-      "template": {
-        "settings": {
-          "index.number_of_shards": 1,
-          "index.number_of_replicas": 0,
-          "index.refresh_interval": {{ $es.schema.refreshInterval | quote }},
-          "index.codec": "best_compression",
-          "index.lifecycle.name": {{ $sflowEs.index | quote }}
-        },
-        "mappings": {
-          "dynamic": false,
-          "properties": {
-            "@timestamp": {"type": "date_nanos"},
-            "message": {"type": "keyword"},
-            "event": {"properties": {"action": {"type": "keyword"}}},
-            "log": {"properties": {"level": {"type": "keyword"}}},
-            "agent": {"properties": {"name": {"type": "keyword"}}},
-            "service": {"properties": {"name": {"type": "keyword"}}},
-            "sequence_num": {"type": "long"},
-            "sampling_rate": {"type": "long"},
-            "sampler_ip": {"type": "keyword"},
-            "bytes": {"type": "long"},
-            "packets": {"type": "long"},
-            "scaled_bytes": {"type": "long"},
-            "scaled_packets": {"type": "long"},
-            "proto": {"type": "integer"},
-            "protocol": {"type": "keyword"},
-            "src_ip": {"type": "keyword"},
-            "dst_ip": {"type": "keyword"},
-            "src_port": {"type": "integer"},
-            "dst_port": {"type": "integer"},
-            "src_pod_namespace": {"type": "keyword"},
-            "src_pod_name": {"type": "keyword"},
-            "src_node_name": {"type": "keyword"},
-            "src_pod_top_owner_kind": {"type": "keyword"},
-            "src_pod_top_owner_namespace": {"type": "keyword"},
-            "src_pod_top_owner_name": {"type": "keyword"},
-            "src_workload": {"type": "keyword"},
-            "dst_pod_namespace": {"type": "keyword"},
-            "dst_pod_name": {"type": "keyword"},
-            "dst_node_name": {"type": "keyword"},
-            "dst_pod_top_owner_kind": {"type": "keyword"},
-            "dst_pod_top_owner_namespace": {"type": "keyword"},
-            "dst_pod_top_owner_name": {"type": "keyword"},
-            "dst_workload": {"type": "keyword"}
-          }
-        }
-      }
-    }
-  {{- end }}
-  {{- end }}
   config.yaml: |
     receivers:
       otlp:
@@ -313,12 +146,16 @@ data:
           max_interval: 30s
           max_elapsed_time: 300s
       {{- end }}
-      {{- if $es.enabled }}
+      {{- if and $es.enabled .Values.agent.ebpfFlow.flowEvents.enabled }}
       elasticsearch:
-        endpoints: {{ $esEndpoints }}
-        user: {{ $es.user }}
+        endpoints: {{ $es.endpoints | toJson }}
+        {{- if $caSecret }}
+        tls:
+          ca_file: {{ $caPath | quote }}
+        {{- end }}
+        user: {{ $es.user | quote }}
         password: ${env:ELASTICSEARCH_PASSWORD}
-        logs_index: {{ $es.index }}
+        logs_index: {{ $es.index | quote }}
         mapping:
           mode: ecs
         flush:
@@ -336,10 +173,14 @@ data:
       {{- end }}
       {{- if and $sflowCollector $es.enabled }}
       elasticsearch/sflow:
-        endpoints: {{ $esEndpoints }}
-        user: {{ $es.user }}
+        endpoints: {{ $es.endpoints | toJson }}
+        {{- if $caSecret }}
+        tls:
+          ca_file: {{ $caPath | quote }}
+        {{- end }}
+        user: {{ $es.user | quote }}
         password: ${env:ELASTICSEARCH_PASSWORD}
-        logs_index: {{ $sflowEs.index }}
+        logs_index: {{ $sflowEs.index | quote }}
         mapping:
           mode: ecs
         flush:
@@ -394,7 +235,7 @@ stringData:
   clickhouse-password: {{ include "unifabric.ebpfFlow.clickhousePassword" . | quote }}
   {{- end }}
   {{- if and $es.enabled (not $es.existingSecret) }}
-  elasticsearch-password: {{ include "unifabric.ebpfFlow.elasticsearchPassword" . | quote }}
+  elasticsearch-password: {{ $es.password | quote }}
   {{- end }}
 ---
 {{- end }}
@@ -429,10 +270,8 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if or (and $ch.enabled $ch.schema.create) (and $es.enabled $es.schema.create) }}
-      initContainers:
-      {{- end }}
       {{- if and $ch.enabled $ch.schema.create }}
+      initContainers:
         - name: clickhouse-schema
           image: {{ include "unifabric.image" (dict "root" . "image" $ch.schema.image) }}
           imagePullPolicy: {{ .Values.ebpfFlowEventCollector.image.pullPolicy }}
@@ -468,61 +307,6 @@ spec:
               mountPath: /etc/otelcol
               readOnly: true
       {{- end }}
-      {{- if and $es.enabled $es.schema.create $esBundled }}
-        # The bundled Elasticsearch applies the schema from its own Pod on
-        # startup. Wait until the index templates exist before the Collector
-        # starts, otherwise the exporter would win the race and auto-create a
-        # wrongly mapped plain index that templates can never fix. Reuses the
-        # curl image already configured for the external schema init container.
-        - name: wait-elasticsearch-schema
-          image: {{ include "unifabric.image" (dict "root" . "image" $es.schema.image) }}
-          imagePullPolicy: {{ .Values.ebpfFlowEventCollector.image.pullPolicy }}
-          command:
-            - sh
-            - -c
-            - |
-              for tpl in {{ $es.index }}{{ if $sflowCollector }} {{ $sflowEs.index }}{{ end }}
-              do
-                until curl -fsS -u "$ES_USER:$ES_PASSWORD" "$ES_URL/_index_template/$tpl" >/dev/null 2>&1
-                do
-                  echo "waiting for index template $tpl"
-                  sleep 3
-                done
-              done
-          env:
-            - name: ES_URL
-              value: {{ index ($esEndpoints | fromJsonArray) 0 | quote }}
-            - name: ES_USER
-              value: {{ $es.user | quote }}
-            - name: ES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $esSecret }}
-                  key: {{ $esKey }}
-      {{- end }}
-      {{- if and $es.enabled $es.schema.create (not $esBundled) }}
-        # The bundled Elasticsearch applies the same files from its own Pod.
-        - name: elasticsearch-schema
-          image: {{ include "unifabric.image" (dict "root" . "image" $es.schema.image) }}
-          imagePullPolicy: {{ .Values.ebpfFlowEventCollector.image.pullPolicy }}
-          command:
-            - sh
-            - /etc/otelcol/es-setup.sh
-          env:
-            - name: ES_URL
-              value: {{ index ($esEndpoints | fromJsonArray) 0 | quote }}
-            - name: ES_USER
-              value: {{ $es.user | quote }}
-            - name: ES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $esSecret }}
-                  key: {{ $esKey }}
-          volumeMounts:
-            - name: config
-              mountPath: /etc/otelcol
-              readOnly: true
-      {{- end }}
       containers:
         - name: collector
           image: {{ include "unifabric.image" (dict "root" . "image" .Values.ebpfFlowEventCollector.image) }}
@@ -542,7 +326,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: {{ $esSecret }}
-                  key: {{ $esKey }}
+                  key: {{ $esKey | quote }}
             {{- end }}
           ports:
             - name: otlp-grpc
@@ -571,7 +355,20 @@ spec:
             - name: config
               mountPath: /etc/otelcol
               readOnly: true
+            {{- if $caSecret }}
+            - name: elasticsearch-ca
+              mountPath: {{ dir $caPath }}
+              readOnly: true
+            {{- end }}
       volumes:
+        {{- if $caSecret }}
+        - name: elasticsearch-ca
+          secret:
+            secretName: {{ $caSecret | quote }}
+            items:
+              - key: {{ $caKey | quote }}
+                path: {{ base $caPath }}
+        {{- end }}
         - name: config
           configMap:
             name: {{ $name }}
@@ -651,13 +448,20 @@ spec:
       valueFrom:
         secretKeyRef:
           name: {{ $esSecret }}
-          key: {{ $esKey }}
+          key: {{ $esKey | quote }}
+    {{- if $caSecret }}
+    - targetPath: secureJsonData.tlsCACert
+      valueFrom:
+        secretKeyRef:
+          name: {{ $caSecret | quote }}
+          key: {{ $caKey | quote }}
+    {{- end }}
   datasource:
     name: Unifabric RDMA Flow Sends
     uid: unifabric-elasticsearch
     type: elasticsearch
     access: proxy
-    url: {{ index ($esEndpoints | fromJsonArray) 0 | quote }}
+    url: {{ index $es.endpoints 0 | quote }}
     basicAuth: true
     basicAuthUser: {{ $es.user | quote }}
     isDefault: false
@@ -666,8 +470,14 @@ spec:
       index: {{ $es.index | quote }}
       timeField: "@timestamp"
       maxConcurrentShardRequests: 5
+      {{- if $caSecret }}
+      tlsAuthWithCACert: true
+      {{- end }}
     secureJsonData:
-      basicAuthPassword: {{ printf "${%s}" $esKey }}
+      basicAuthPassword: {{ printf "${%s}" $esKey | quote }}
+      {{- if $caSecret }}
+      tlsCACert: {{ printf "${%s}" $caKey | quote }}
+      {{- end }}
 {{- end }}
 {{- if and $sflowCollector $sflowEs.grafanaDatasource.enabled .Values.grafanaDashboard.enabled (eq .Values.grafanaDashboard.kind "GrafanaDashboard") }}
 ---
@@ -688,13 +498,20 @@ spec:
       valueFrom:
         secretKeyRef:
           name: {{ $esSecret }}
-          key: {{ $esKey }}
+          key: {{ $esKey | quote }}
+    {{- if $caSecret }}
+    - targetPath: secureJsonData.tlsCACert
+      valueFrom:
+        secretKeyRef:
+          name: {{ $caSecret | quote }}
+          key: {{ $caKey | quote }}
+    {{- end }}
   datasource:
     name: Unifabric sFlow Flows
     uid: unifabric-sflow-elasticsearch
     type: elasticsearch
     access: proxy
-    url: {{ index ($esEndpoints | fromJsonArray) 0 | quote }}
+    url: {{ index $es.endpoints 0 | quote }}
     basicAuth: true
     basicAuthUser: {{ $es.user | quote }}
     isDefault: false
@@ -703,7 +520,13 @@ spec:
       index: {{ $sflowEs.index | quote }}
       timeField: "@timestamp"
       maxConcurrentShardRequests: 5
+      {{- if $caSecret }}
+      tlsAuthWithCACert: true
+      {{- end }}
     secureJsonData:
-      basicAuthPassword: {{ printf "${%s}" $esKey }}
+      basicAuthPassword: {{ printf "${%s}" $esKey | quote }}
+      {{- if $caSecret }}
+      tlsCACert: {{ printf "${%s}" $caKey | quote }}
+      {{- end }}
 {{- end }}
 {{- end }}
