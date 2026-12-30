@@ -124,25 +124,6 @@ with the cluster's default StorageClass.
 This instance has no replication or backups and is intended only for testing
 and evaluation.
 
-#### Bundled Elasticsearch
-
-```bash
-helm upgrade unifabric oci://ghcr.io/unifabric-io/charts/unifabric \
-  --namespace unifabric-system \
-  --reuse-values \
-  --set agent.ebpfFlow.enabled=true \
-  --set agent.ebpfFlow.flowEvents.enabled=true \
-  --set ebpfFlowEventCollector.elasticsearch.enabled=true \
-  --wait
-```
-
-When `elasticsearch.endpoints` is empty, the chart deploys a bundled
-single-node Elasticsearch. The default user is `elastic`, the default password
-is `rdma-flow`, and records are written to the `rdma-sends` data stream.
-
-Data is stored in an `emptyDir` by default and is lost when the Pod is
-recreated. This instance is intended only for testing and evaluation.
-
 #### External ClickHouse
 
 Provide a native protocol endpoint and either a password or a Secret containing
@@ -197,12 +178,14 @@ ebpfFlowEventCollector:
     endpoints:
       - http://elasticsearch.data.svc:9200
     user: elastic
-    index: rdma-sends
+    index: unifabric-node-ebpf-flow
     existingSecret: elasticsearch-credentials
 ```
 
-`elasticsearch.password` can be set directly. Setting `endpoints` prevents
-deployment of the bundled Elasticsearch.
+Starting with v0.6.0, Elasticsearch requires external endpoints. Helm runs the
+controller image's `init-es-schema` command before install and upgrade to apply
+the `unifabric-node-ebpf-flow` ILM policy and template. See [Elasticsearch settings](sflow.md)
+for custom CAs, separate schema credentials and `schema.create=false`.
 
 When both backends are enabled, they receive the same event records; one
 being unavailable does not affect the other.

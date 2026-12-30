@@ -1,0 +1,107 @@
+{
+  "dynamic": false,
+  "properties": {
+    "@timestamp": {
+      "type": "date_nanos"
+    },
+    "message": {
+      "type": "keyword"
+    },
+    "event": {
+      "properties": {
+        "action": {
+          "type": "keyword"
+        }
+      }
+    },
+    "log": {
+      "properties": {
+        "level": {
+          "type": "keyword"
+        }
+      }
+    },
+    "agent": {
+      "properties": {
+        "name": {
+          "type": "keyword"
+        }
+      }
+    },
+    "service": {
+      "properties": {
+        "name": {
+          "type": "keyword"
+        }
+      }
+    },
+    "kubernetes": {
+      "properties": {
+        "node": {
+          "properties": {
+            "name": {
+              "type": "keyword"
+            }
+          }
+        }
+      }
+    },
+    "node": {
+      "type": "keyword"
+    },
+    "tgid": {
+      "type": "integer"
+    },
+    "qpn": {
+      "type": "integer"
+    },
+    "bytes": {
+      "type": "long"
+    },
+    "wrs": {
+      "type": "integer"
+    },
+    "count": {
+      "type": "integer"
+    },
+    "kind": {
+      "type": "keyword"
+    },
+    "src_device": {
+      "type": "keyword"
+    },
+    "dst_device": {
+      "type": "keyword"
+    },
+    "src_pod_namespace": {
+      "type": "keyword"
+    },
+    "src_pod_name": {
+      "type": "keyword"
+    },
+    "src_pod_top_owner_kind": {
+      "type": "keyword"
+    },
+    "src_pod_top_owner_namespace": {
+      "type": "keyword"
+    },
+    "src_pod_top_owner_name": {
+      "type": "keyword"
+    },
+    "dst_pod_namespace": {
+      "type": "keyword"
+    },
+    "dst_pod_name": {
+      "type": "keyword"
+    },
+    "dst_pod_top_owner_kind": {
+      "type": "keyword"
+    },
+    "dst_pod_top_owner_namespace": {
+      "type": "keyword"
+    },
+    "dst_pod_top_owner_name": {
+      "type": "keyword"
+    }
+  }
+}

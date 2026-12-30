@@ -9,6 +9,10 @@ if helm status "${RELEASE_NAME}" --namespace "${RELEASE_NAMESPACE}" >/dev/null 2
   helm uninstall "${RELEASE_NAME}" --namespace "${RELEASE_NAMESPACE}" --wait --timeout 10m
 fi
 
+# Drop the disposable test backend so the next run starts with no samples.
+kubectl -n "${RELEASE_NAMESPACE}" delete -f "$(dirname "$0")/elasticsearch.yaml" --ignore-not-found
+kubectl -n "${RELEASE_NAMESPACE}" delete secret e2e-elasticsearch --ignore-not-found
+
 # Helm intentionally retains CRDs. The Controller is now absent, so a Topology
 # already carrying the reset finalizer cannot finish deletion by itself.
 # Remove finalizers from disposable E2E Topology instances, delete all custom

@@ -22,52 +22,17 @@ sFlow 是这条链路的交换机侧采样输入。采集器把补全后的流�
 ## 前置条件
 
 - 一个可以安装 Unifabric Chart 的 Kubernetes 集群。
-- 一个 Elasticsearch 目标。Chart 可以部署一个随 Chart 管理的单节点测试实例，也可以通过 `ebpfFlowEventCollector.elasticsearch.endpoints` 指向外部集群。
+- 为随 Chart 部署的 Collector 准备外部 Elasticsearch，或使用自有的 OTLP 接收端。
 - 交换机能够向 Kubernetes Service 地址发送 sFlow v5 数据报。
 - 如果设置 `grafanaDashboard.enabled=true`，需要支持 Grafana 仪表盘导入。
 
 ## 安装路径
 
-根据数据存储位置选择以下安装路径之一。所有路径中，Chart 会在写入前自动应用所需的 `unifabric-switch-sflow` 索引模板和 ILM 策略，不需要手动创建数据流。
+**v0.6.0 不兼容升级。** Chart 已移除内置 ES，升级时 Helm 可能删除原有 ES Deployment、Service 和 PVC。升级前先备份需要保留的数据。使用新 Chart 时，Controller 镜像也要更新到对应版本。
 
-### 1. 使用随 Chart 部署的测试 Elasticsearch
+### 1. 使用外部 Elasticsearch
 
-该路径适用于评估和测试集群。当 `ebpfFlowEventCollector.elasticsearch.endpoints` 为空时，Chart 会部署一个使用固定凭据、未启用 TLS 的单节点 Elasticsearch。默认数据存放在 emptyDir 中，Pod 重建后数据丢失；设置 `ebpfFlowEventCollector.elasticsearch.bundled.persistence.enabled=true` 可以改为 PVC 存储。
-
-创建 values 文件：
-
-```yaml
-sflow:
-  enabled: true
-  service:
-    type: NodePort
-    port: 6343
-    # 可选。省略或设置为 0 时由 Kubernetes 自动分配 nodePort。
-    nodePort: 0
-
-ebpfFlowEventCollector:
-  elasticsearch:
-    enabled: true
-```
-
-该配置会渲染 sFlow 采集器、UDP Service、带独立 sFlow OTLP 端口的共享 OpenTelemetry Collector、随 Chart 部署的 Elasticsearch，以及 sFlow 的 Grafana 数据源。采集器的 OTLP 端点自动指向该 Collector。
-
-把以上内容保存为 `sflow-values.yaml`，然后执行以下命令。首次安装和更新已有 Release 使用同一条命令。对已有 Release，`--reuse-values` 会保留现有 Helm values，并叠加本文件中的 sFlow 配置。
-
-```bash
-helm upgrade --install unifabric ./chart \
-  --namespace unifabric-system \
-  --create-namespace \
-  --reuse-values \
-  --values sflow-values.yaml \
-  --wait
-```
-
-### 2. 使用外部 Elasticsearch
-
-该路径适用于生产环境已有 Elasticsearch，或 Elasticsearch 的容量、备份和高可用由外部系统管理的场景。Collector 会把 sFlow 文档写入外部集群的 `unifabric-switch-sflow` 数据流。
-
-创建 values 文件：
+以下示例连接同一命名空间中名为 `flows` 的 ECK 实例。提前准备 `flows-writer` Secret，其中 `password` 键保存写入账号密码。ECK 提供 HTTP CA 和初始化凭据。
 
 ```yaml
 sflow:
@@ -81,17 +46,35 @@ ebpfFlowEventCollector:
   elasticsearch:
     enabled: true
     endpoints:
-      - http://elasticsearch.data.svc:9200
-    user: elastic
-    # 已存在的 Secret，包含 password 键。也可以直接设置 password。
-    existingSecret: elasticsearch-auth
+      - https://flows-es-http:9200
+    user: flows_writer
+    existingSecret: flows-writer
+    tls:
+      caSecretName: flows-es-http-certs-public
+      caSecretKey: ca.crt
+    schema:
+      create: true
+      user: elastic
+      existingSecret: flows-es-elastic-user
+      existingSecretKey: elastic
 ```
 
-配置的 Elasticsearch 用户需要具备创建 ILM 策略、索引模板和数据流的权限，以及写入文档的权限。Elasticsearch 连接与 RDMA 流事件链路共用；sFlow 数据写入独立的数据流，不会与 RDMA 文档混合。
+启用 `schema.create` 时，Helm 在安装和升级前运行一次 `controller init-es-schema` Job。它连接第一个 ES 地址，为已启用的数据流写入 ILM 策略和索引模板。只启用 sFlow 时仅配置 `unifabric-switch-sflow`，首次写入时 ES 自动创建数据流。Job 失败会中止安装或升级。Secret 必须提前存在。建议为初始化提供有权管理模板和 ILM 的专用账号。省略初始化凭据时使用写入凭据。若已手动初始化，设置 `schema.create: false` 即可跳过 Job。
 
-把以上内容保存为 `sflow-external-es-values.yaml`，然后使用与路径 1 相同的 `helm upgrade --install` 命令并指定该文件。
+指定 CA 后，所有 ES 地址须使用 HTTPS。初始化程序、Collector 和启用的 Grafana 数据源均使用该证书验证服务端。省略 `tls.caSecretName` 时使用系统信任库。原地更新 CA 后请重启 Collector。若使用只写账号，需关闭 `sflow.elasticsearch.grafanaDatasource.enabled` 并单独提供有读取权限的数据源，或为该账号授予所需的查询权限。
 
-### 3. 使用外部 OpenTelemetry Collector
+把以上内容保存为 `sflow-values.yaml`，然后执行以下命令。首次安装和更新已有 Release 使用同一条命令。对已有 Release，`--reuse-values` 会保留现有 Helm values，并叠加本文件中的 sFlow 配置。
+
+```bash
+helm upgrade --install unifabric ./chart \
+  --namespace unifabric-system \
+  --create-namespace \
+  --reuse-values \
+  --values sflow-values.yaml \
+  --wait
+```
+
+### 2. 使用外部 OpenTelemetry Collector
 
 该路径适用于已经运营 OpenTelemetry Collector，并希望自行管理 Elasticsearch exporter 和 Schema 的场景。把 `sflow.otel.endpoint` 设置为 OTLP gRPC 地址后，Chart 不再要求启用随 Chart 部署的 Collector，索引模板、ILM 策略和 Grafana 数据源由使用者自行负责。
 
@@ -135,13 +118,13 @@ kubectl -n unifabric-system get deploy,svc,cm \
 kubectl -n unifabric-system get clusterrole,clusterrolebinding -l app.kubernetes.io/component=unifabric-sflow
 ```
 
-`ebpf-flow-event-collector` Deployment 应处于就绪状态，并暴露 sFlow 的 OTLP 端口 4319。使用随 Chart 部署的 Elasticsearch 时，`elasticsearch` Deployment 也应处于就绪状态；其 Schema sidecar 会在每次启动后应用索引模板和 ILM 策略。
+`ebpf-flow-event-collector` Deployment 应处于就绪状态，并暴露 sFlow 的 OTLP 端口 4319。
 
 检查 Pod 状态和日志：
 
 ```bash
 kubectl -n unifabric-system get pods \
-  -l 'app.kubernetes.io/component in (unifabric-sflow,unifabric-ebpf-flow-event-collector,unifabric-elasticsearch)'
+  -l 'app.kubernetes.io/component in (unifabric-sflow,unifabric-ebpf-flow-event-collector)'
 kubectl -n unifabric-system logs deploy/unifabric-sflow -c sflow
 ```
 
@@ -165,13 +148,14 @@ kubectl -n unifabric-system run sflow-metrics-check --rm -i --restart=Never --im
 
 ## 验证应用流量记录
 
-按源工作负载、目的工作负载和交换机查询近期流量。示例使用随 Chart 部署的 Elasticsearch 凭据（`elastic` / `rdma-flow`），外部集群请替换为实际凭据。
+使用具备查询权限的账号，指定 ES 地址和 CA 文件路径。curl 会提示输入密码。
 
 ```bash
-ES_POD=$(kubectl -n unifabric-system get pod -l app.kubernetes.io/component=unifabric-elasticsearch -o jsonpath='{.items[0].metadata.name}')
-kubectl -n unifabric-system exec "$ES_POD" -c elasticsearch -- \
-  curl -fsS -u elastic:rdma-flow -H 'Content-Type: application/json' \
-  'http://localhost:9200/unifabric-switch-sflow/_search' -d '{
+ES_URL=https://flows-es-http:9200
+ES_USER=flows_reader
+ES_CA=/path/to/ca.crt
+curl -fsS -u "$ES_USER" --cacert "$ES_CA" -H 'Content-Type: application/json' \
+  "$ES_URL/unifabric-switch-sflow/_search" -d '{
     "size": 0,
     "query": {
       "bool": {
@@ -208,9 +192,8 @@ kubectl -n unifabric-system exec "$ES_POD" -c elasticsearch -- \
 需要检查特定 Pod 时，查询近期原始文档：
 
 ```bash
-kubectl -n unifabric-system exec "$ES_POD" -c elasticsearch -- \
-  curl -fsS -u elastic:rdma-flow -H 'Content-Type: application/json' \
-  'http://localhost:9200/unifabric-switch-sflow/_search' -d '{
+curl -fsS -u "$ES_USER" --cacert "$ES_CA" -H 'Content-Type: application/json' \
+  "$ES_URL/unifabric-switch-sflow/_search" -d '{
     "size": 20,
     "sort": [{"@timestamp": "desc"}],
     "query": {"range": {"@timestamp": {"gte": "now-10m"}}},
@@ -250,7 +233,7 @@ Pod 数量、工作负载数量等去重统计使用 Elasticsearch cardinality �
 
 - 检查 `unifabric-sflow` 日志，确认它可以访问配置的 OTLP 端点。
 - 确认 `ebpf-flow-event-collector` Deployment 就绪并监听端口 4319。
-- 使用随 Chart 部署的 Elasticsearch 时，确认 `elasticsearch` Pod 就绪，且 Schema sidecar 应用索引模板时没有报错。
+- 启用了自动初始化时，检查 Helm 的 `es-schema` Job 日志，确认 CA 和初始化权限正确。
 
 采集器未收到数据报：
 

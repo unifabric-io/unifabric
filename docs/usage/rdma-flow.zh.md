@@ -92,22 +92,6 @@ helm upgrade unifabric oci://ghcr.io/unifabric-io/charts/unifabric \
 
 内置实例没有复制与备份，仅用于测试和评估。
 
-#### 使用内置 Elasticsearch
-
-```bash
-helm upgrade unifabric oci://ghcr.io/unifabric-io/charts/unifabric \
-  --namespace unifabric-system \
-  --reuse-values \
-  --set agent.ebpfFlow.enabled=true \
-  --set agent.ebpfFlow.flowEvents.enabled=true \
-  --set ebpfFlowEventCollector.elasticsearch.enabled=true \
-  --wait
-```
-
-不填写 `elasticsearch.endpoints` 时，Chart 会部署内置单节点 Elasticsearch。默认用户为 `elastic`，默认密码为 `rdma-flow`，事件写入 `rdma-sends` 数据流（data stream）。
-
-数据默认存储在 `emptyDir` 中，Pod 重建后会丢失。内置实例仅用于测试和评估。
-
 #### 使用外置 ClickHouse
 
 使用外置 ClickHouse 时，需要填写原生协议端点（native protocol endpoint），并提供密码或包含 `password` 键的 Secret：
@@ -160,11 +144,11 @@ ebpfFlowEventCollector:
     endpoints:
       - http://elasticsearch.data.svc:9200
     user: elastic
-    index: rdma-sends
+    index: unifabric-node-ebpf-flow
     existingSecret: elasticsearch-credentials
 ```
 
-也可以直接设置 `elasticsearch.password`。填写 `endpoints` 后，Chart 不会部署内置 Elasticsearch。
+从 v0.6.0 开始，使用 Elasticsearch 时必须配置外部地址。Helm 在安装和升级前使用 Controller 镜像运行 `init-es-schema`，应用 `unifabric-node-ebpf-flow` 的 ILM 策略和模板。自定义 CA、独立初始化账号及 `schema.create=false` 的配置见 [Elasticsearch 接入说明](sflow.zh.md)。
 
 两个后端同时启用时，会收到相同的事件记录；其中一个后端不可用不会影响另一个。
 

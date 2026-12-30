@@ -240,13 +240,17 @@ auto-generated, existing, or disabled mTLS.
 | agent.tolerations | list | `[]` | Tolerations for scheduling agent pods. |
 | agent.workloadOwnerRules | object | `{"batch.volcano.sh":["jobs"],"jobset.x-k8s.io":["jobsets"],"kubeflow.org":["mpijobs","pytorchjobs","tfjobs","xgboostjobs","paddlejobs","jaxjobs"],"leaderworkerset.x-k8s.io":["leaderworkersets"],"ray.io":["rayclusters","rayjobs","rayservices"],"sparkoperator.k8s.io":["sparkapplications"],"trainer.kubeflow.org":["trainjobs"]}` | Third-party workload kinds the agent may read while walking a Pod's ownerReferences to its top-level owner, rendered into the agent-workload-owners ClusterRole with the get verb. Keys are API groups, values their plural resources, user values merge with these defaults so a new controller is one extra key. Kubernetes built-in kinds and unifabric.io resources are covered by the generated agent role. |
 
-## eBPF RDMA Flow Collector
+## Flow event collector
 
-Optional OpenTelemetry Collector that stores the per-send events produced by
-`agent.ebpfFlow` in ClickHouse and/or Elasticsearch. Point `clickhouse.endpoint`
-or `elasticsearch.endpoints` at your own servers. When they are left empty the
-chart deploys the single replica instances described under `bundled`, which are
-meant for testing only. See [docs/usage/rdma-flow.md](../docs/usage/rdma-flow.md).
+The optional OpenTelemetry Collector sends [switch sFlow](../docs/usage/sflow.md)
+and [RDMA flow events](../docs/usage/rdma-flow.md) to external Elasticsearch.
+RDMA events can also use ClickHouse, including its bundled test instance.
+
+**Breaking change in v0.6.0.** This chart removes the bundled Elasticsearch
+Deployment, Service and PVC. Helm can delete those resources during an upgrade.
+Back up any data you need before upgrading. Configure external `elasticsearch.endpoints`
+and use a matching controller image for the Go schema hook. Set
+`ebpfFlowEventCollector.elasticsearch.schema.create=false` to manage schemas separately.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
@@ -276,39 +280,23 @@ meant for testing only. See [docs/usage/rdma-flow.md](../docs/usage/rdma-flow.md
 | ebpfFlowEventCollector.clickhouse.table | string | `"rdma_sends"` | ClickHouse table name. |
 | ebpfFlowEventCollector.clickhouse.ttlDays | int | `3` | Row retention applied by the table TTL. |
 | ebpfFlowEventCollector.clickhouse.username | string | `"rdma"` | ClickHouse user. |
-| ebpfFlowEventCollector.elasticsearch.bundled.exporter.enabled | bool | `true` | Run the elasticsearch-exporter sidecar exposing elasticsearch_* metrics on port 9114 for the dashboards. |
-| ebpfFlowEventCollector.elasticsearch.bundled.exporter.image.registry | string | `"quay.io"` | elasticsearch-exporter image registry. |
-| ebpfFlowEventCollector.elasticsearch.bundled.exporter.image.repository | string | `"prometheuscommunity/elasticsearch-exporter"` | elasticsearch-exporter image repository. |
-| ebpfFlowEventCollector.elasticsearch.bundled.exporter.image.tag | string | `"v1.7.0"` | elasticsearch-exporter image tag. |
-| ebpfFlowEventCollector.elasticsearch.bundled.image.pullPolicy | string | `"IfNotPresent"` | Bundled Elasticsearch image pull policy. |
-| ebpfFlowEventCollector.elasticsearch.bundled.image.registry | string | `"docker.elastic.co"` | Bundled Elasticsearch image registry. |
-| ebpfFlowEventCollector.elasticsearch.bundled.image.repository | string | `"elasticsearch/elasticsearch"` | Bundled Elasticsearch image repository. |
-| ebpfFlowEventCollector.elasticsearch.bundled.image.tag | string | `"8.15.3"` | Bundled Elasticsearch image tag. |
-| ebpfFlowEventCollector.elasticsearch.bundled.javaHeap | string | `"2g"` | JVM heap passed as -Xms and -Xmx. Keep it at half of the memory limit or less. |
-| ebpfFlowEventCollector.elasticsearch.bundled.nodeSelector | object | `{}` | Node selector for the bundled Elasticsearch Pod. |
-| ebpfFlowEventCollector.elasticsearch.bundled.persistence.enabled | bool | `false` | Keep the data directory on a PersistentVolumeClaim. false uses an emptyDir and loses data on Pod recreation. |
-| ebpfFlowEventCollector.elasticsearch.bundled.persistence.existingClaim | string | `""` | Existing PersistentVolumeClaim to mount instead of creating one. |
-| ebpfFlowEventCollector.elasticsearch.bundled.persistence.size | string | `"20Gi"` | Size of the claim, or of the emptyDir limit when persistence is disabled. |
-| ebpfFlowEventCollector.elasticsearch.bundled.persistence.storageClassName | string | `""` | StorageClass of the claim. Empty uses the cluster default class. |
-| ebpfFlowEventCollector.elasticsearch.bundled.resources | object | `{"limits":{"cpu":"2","memory":"4Gi"},"requests":{"cpu":"1","memory":"3Gi"}}` | Bundled Elasticsearch container resources. |
-| ebpfFlowEventCollector.elasticsearch.bundled.sysctlImage.registry | string | `"docker.io"` | busybox image used by the privileged init container raising vm.max_map_count. |
-| ebpfFlowEventCollector.elasticsearch.bundled.sysctlImage.repository | string | `"library/busybox"` | busybox image repository. |
-| ebpfFlowEventCollector.elasticsearch.bundled.sysctlImage.tag | string | `"1.36"` | busybox image tag. |
-| ebpfFlowEventCollector.elasticsearch.bundled.tolerations | list | `[]` | Tolerations for the bundled Elasticsearch Pod. |
-| ebpfFlowEventCollector.elasticsearch.enabled | bool | `false` | Write send events to Elasticsearch as a data stream. |
-| ebpfFlowEventCollector.elasticsearch.endpoints | list | `[]` | HTTP endpoints of an external Elasticsearch, for example http://elasticsearch.data.svc:9200. Leave empty to deploy the bundled test instance described under bundled instead. |
-| ebpfFlowEventCollector.elasticsearch.existingSecret | string | `""` | Existing Secret with a password key used instead of password. |
+| ebpfFlowEventCollector.elasticsearch.enabled | bool | `false` | Write enabled sFlow and RDMA event streams to external Elasticsearch. |
+| ebpfFlowEventCollector.elasticsearch.endpoints | list | `[]` | HTTP or HTTPS endpoints of one external Elasticsearch cluster. Required when using this exporter. |
+| ebpfFlowEventCollector.elasticsearch.existingSecret | string | `""` | Existing Secret in the release namespace containing the Elasticsearch password. |
+| ebpfFlowEventCollector.elasticsearch.existingSecretKey | string | `"password"` | Password key in existingSecret. |
 | ebpfFlowEventCollector.elasticsearch.grafanaDatasource.enabled | bool | `true` | Create a GrafanaDatasource for the data stream so the RDMA Pod and Workload send-detail panels work. Requires grafanaDashboard.kind GrafanaDashboard. |
-| ebpfFlowEventCollector.elasticsearch.index | string | `"rdma-sends"` | Data stream receiving the documents. |
-| ebpfFlowEventCollector.elasticsearch.password | string | `""` | Elasticsearch password. Defaults to rdma-flow for the bundled test instance. Prefer existingSecret for an external cluster. |
-| ebpfFlowEventCollector.elasticsearch.schema.create | bool | `true` | Write the index template and ILM policy of the data stream before the Collector starts. The template maps every attribute as keyword or number, disables dynamic mapping and uses date_nanos timestamps. |
+| ebpfFlowEventCollector.elasticsearch.index | string | `"unifabric-node-ebpf-flow"` | Data stream for host eBPF RDMA send events. Switch sFlow uses sflow.elasticsearch.index. |
+| ebpfFlowEventCollector.elasticsearch.password | string | `""` | Elasticsearch password. Prefer existingSecret. |
+| ebpfFlowEventCollector.elasticsearch.schema.create | bool | `true` | Run the controller image's Go schema command before Helm install and upgrade. Disable for externally managed templates and ILM policies. |
+| ebpfFlowEventCollector.elasticsearch.schema.existingSecret | string | `""` | Optional pre-existing schema password Secret. Defaults to the exporter credentials. |
+| ebpfFlowEventCollector.elasticsearch.schema.existingSecretKey | string | `"password"` | Password key in the schema password Secret. |
 | ebpfFlowEventCollector.elasticsearch.schema.ilm.deleteMinAge | string | `"3d"` | Delete backing indices this long after rollover. |
 | ebpfFlowEventCollector.elasticsearch.schema.ilm.rolloverMaxAge | string | `"1d"` | Roll the write index over after this age. |
 | ebpfFlowEventCollector.elasticsearch.schema.ilm.rolloverMaxPrimaryShardSize | string | `"10gb"` | Roll the write index over when a primary shard reaches this size. |
-| ebpfFlowEventCollector.elasticsearch.schema.image.registry | string | `"docker.io"` | curl image used by the schema init container against an external Elasticsearch. The bundled instance applies the schema from its own Pod. |
-| ebpfFlowEventCollector.elasticsearch.schema.image.repository | string | `"curlimages/curl"` | curl image repository. |
-| ebpfFlowEventCollector.elasticsearch.schema.image.tag | string | `"8.10.1"` | curl image tag. |
 | ebpfFlowEventCollector.elasticsearch.schema.refreshInterval | string | `"30s"` | Refresh interval of the backing indices. |
+| ebpfFlowEventCollector.elasticsearch.schema.user | string | `""` | Optional schema user. Defaults to the exporter user. |
+| ebpfFlowEventCollector.elasticsearch.tls.caSecretKey | string | `"ca.crt"` | Key in the CA Secret. Only this key is mounted in the Collector Pod. |
+| ebpfFlowEventCollector.elasticsearch.tls.caSecretName | string | `""` | Secret in the release namespace containing the PEM CA bundle for external HTTPS endpoints. Leave empty to use the system trust store. |
 | ebpfFlowEventCollector.elasticsearch.user | string | `"elastic"` | Elasticsearch user. |
 | ebpfFlowEventCollector.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 | ebpfFlowEventCollector.image.registry | string | `"docker.io"` | OpenTelemetry Collector contrib image registry. Only the contrib distribution ships the clickhouse and elasticsearch exporters. |

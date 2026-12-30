@@ -13,10 +13,21 @@ import (
 
 	"github.com/unifabric-io/unifabric/pkg/config"
 	"github.com/unifabric-io/unifabric/pkg/controller"
+	"github.com/unifabric-io/unifabric/pkg/esschema"
 	"github.com/unifabric-io/unifabric/pkg/logger"
 )
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if len(os.Args) > 1 && os.Args[1] == "init-es-schema" {
+		if err := esschema.Run(ctx); err != nil {
+			slog.Error("initialize Elasticsearch schema", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	configPath := flag.String("config", "config.yaml", "Path to the configuration file")
 	flag.Parse()
 
@@ -35,9 +46,6 @@ func main() {
 	}
 	log.Debug("config file context", "config", cfg)
 	log.Debug("create controller")
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	server, err := controller.New(ctx, cfg, log)
 	if err != nil {

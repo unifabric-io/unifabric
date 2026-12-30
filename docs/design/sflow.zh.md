@@ -98,7 +98,8 @@ flowchart LR
 - `pkg/sflow/owner.go`：尽力解析顶层 Kubernetes owner。
 - `pkg/sflow/otel.go`：OTLP logs exporter、attribute 映射和批量导出。
 - `chart/templates/SFlow*.yaml`：默认关闭的 Deployment、ConfigMap、UDP Service、ServiceAccount 和 RBAC。
-- `chart/templates/EbpfFlowEventCollector.yaml`：共享的 OpenTelemetry Collector。sFlow 在其中增加专用的 OTLP gRPC receiver（端口 4319）、`elasticsearch/sflow` exporter、`unifabric-switch-sflow` index template 与 ILM policy，以及对应的 Grafana datasource。
+- `chart/templates/EbpfFlowEventCollector.yaml`：共享的 OpenTelemetry Collector。sFlow 在其中增加专用的 OTLP gRPC receiver（端口 4319）、`elasticsearch/sflow` exporter 和对应的 Grafana datasource。
+- `pkg/esschema`：Helm 可通过 `controller init-es-schema` 仅为已启用的数据流配置模板和 ILM 策略。
 
 ### 数据流
 
@@ -152,7 +153,7 @@ owner 解析沿着第一个 owner reference 向上查找，直到最高的可读
 - `protocol` 是 IP 协议名（`TCP`、`UDP`、`ICMP`、`IPv6-ICMP`、`SCTP` 或 `Protocol N`）。
 - `src_workload` 和 `dst_workload` 以 `namespace/kind/name` 形式拼接顶层 owner。
 
-Collector 使用 elasticsearch exporter 的 ECS mapping 模式写入，attribute 会展开到文档根部。chart 在写入前应用名为 `unifabric-switch-sflow` 的 index template 和 ILM policy。template 关闭 dynamic mapping，每个导出的 attribute 都需要显式字段。dashboard 查询依赖这些字段：
+Collector 使用 elasticsearch exporter 的 ECS mapping 模式写入，attribute 会展开到文档根部。默认由 Go 初始化命令在写入前应用名为 `unifabric-switch-sflow` 的 index template 和 ILM policy。template 关闭 dynamic mapping，每个导出的 attribute 都需要显式字段。dashboard 查询依赖这些字段：
 
 - `@timestamp`、`sampler_ip`、`bytes`、`packets`、`scaled_bytes`、`scaled_packets`、`sampling_rate`
 - `src_pod_namespace`、`src_pod_name`、`src_node_name`、`dst_pod_namespace`、`dst_pod_name`、`dst_node_name`
@@ -197,7 +198,7 @@ sflow:
 
 默认 Service type 是 `NodePort`，因为交换机 sFlow datagram 通常来自集群外部。`nodePort: 0` 表示由 Kubernetes 自动分配 UDP node port；如果交换机需要稳定目标端口，可以设置固定值。环境具备 UDP 外部负载均衡能力时，仍然可以使用 `LoadBalancer`。
 
-`sflow.otel.endpoint` 为空时，导出目标是 release 内置 `ebpfFlowEventCollector` 的 sFlow 端口。此时 chart 要求 `ebpfFlowEventCollector.elasticsearch.enabled=true`；如果 `ebpfFlowEventCollector.elasticsearch.endpoints` 也为空，chart 还会部署捆绑的测试用 Elasticsearch。Elasticsearch 连接地址和凭据与 RDMA flow event 链路共享，复用 `ebpfFlowEventCollector.elasticsearch` 配置；sFlow 数据写入独立的 data stream。
+`sflow.otel.endpoint` 为空时，导出目标是 release 内置 `ebpfFlowEventCollector` 的 sFlow 端口。此时 chart 要求 `ebpfFlowEventCollector.elasticsearch.enabled=true`，并要求 `ebpfFlowEventCollector.elasticsearch.endpoints` 至少包含一个外部地址。Elasticsearch 连接地址和凭据与 RDMA flow event 链路共享，复用 `ebpfFlowEventCollector.elasticsearch` 配置；sFlow 数据写入独立的 data stream。
 
 当 `sflow.enabled=false` 时，不渲染 sFlow collector 相关资源。当 `sflow.enabled=true` 时，chart 会渲染 ConfigMap、Deployment、UDP Service、ServiceAccount、ClusterRole 和 ClusterRoleBinding，并在共享的 OpenTelemetry Collector 中加入 sFlow receiver、exporter 和 schema。sFlow dashboard 会在 `grafanaDashboard.enabled=true` 且 `sflow.enabled=true` 时渲染。
 
@@ -271,7 +272,7 @@ collector 在配置的 health bind address 上暴露 controller-runtime 健康�
 #### Helm 和文档测试
 
 - `helm template unifabric ./chart` 验证默认 chart 渲染不包含 sFlow collector 资源。
-- `helm template unifabric ./chart --set sflow.enabled=true --set ebpfFlowEventCollector.elasticsearch.enabled=true` 验证 sFlow collector、UDP Service、RBAC、Collector pipeline 和 dashboard 能渲染。
+- `helm template unifabric ./chart --set sflow.enabled=true --set ebpfFlowEventCollector.elasticsearch.enabled=true --set 'ebpfFlowEventCollector.elasticsearch.endpoints[0]=https://es:9200' --set ebpfFlowEventCollector.elasticsearch.existingSecret=es-auth` 验证 sFlow collector、UDP Service、RBAC、Collector pipeline 和 dashboard 能渲染。
 - `make helm-docs` 验证 `chart/README.md` 与 values 同步。
 - 核对 `switch-sflow.json`、`workload-sflow.json` 和 `workload-pair-sflow.json` 只查询 `unifabric-switch-sflow` index template 中已映射的字段。
 

@@ -177,8 +177,9 @@ flowchart LR
   UDP Service, ServiceAccount, and RBAC.
 - `chart/templates/EbpfFlowEventCollector.yaml`: shared OpenTelemetry Collector.
   sFlow adds a dedicated OTLP gRPC receiver on port 4319, an
-  `elasticsearch/sflow` exporter, the `unifabric-switch-sflow` index template and ILM
-  policy, and a Grafana datasource for the data stream.
+  `elasticsearch/sflow` exporter and a Grafana datasource for the data stream.
+- `pkg/esschema`: the optional Helm hook runs `controller init-es-schema` to
+  apply templates and ILM policies only for enabled streams.
 
 ### Data Flow
 
@@ -251,7 +252,7 @@ dashboards do not need query-time expressions:
   `namespace/kind/name`.
 
 The Collector writes log records with the elasticsearch exporter in ECS mapping
-mode, which flattens attributes to the document root. The chart applies an
+mode, which flattens attributes to the document root. By default the Go schema command applies an
 index template and ILM policy named `unifabric-switch-sflow` before ingestion. The
 template disables dynamic mapping, so every exported attribute has an explicit
 field. Dashboard queries depend on these fields:
@@ -310,9 +311,8 @@ balancing.
 
 An empty `sflow.otel.endpoint` targets the sFlow port of the in-release
 `ebpfFlowEventCollector`. In that case the chart requires
-`ebpfFlowEventCollector.elasticsearch.enabled=true`; leaving
-`ebpfFlowEventCollector.elasticsearch.endpoints` empty additionally deploys the
-bundled test Elasticsearch. Elasticsearch connection endpoints and credentials
+`ebpfFlowEventCollector.elasticsearch.enabled=true` and at least one external
+Elasticsearch endpoint. Elasticsearch connection endpoints and credentials
 are shared with the RDMA flow event pipeline through the
 `ebpfFlowEventCollector.elasticsearch` values; sFlow data lands in its own data
 stream.
@@ -409,7 +409,7 @@ Logs should include:
 
 - `helm template unifabric ./chart` verifies the default chart render does not
   contain sFlow collector resources.
-- `helm template unifabric ./chart --set sflow.enabled=true --set ebpfFlowEventCollector.elasticsearch.enabled=true`
+- `helm template unifabric ./chart --set sflow.enabled=true --set ebpfFlowEventCollector.elasticsearch.enabled=true --set 'ebpfFlowEventCollector.elasticsearch.endpoints[0]=https://es:9200' --set ebpfFlowEventCollector.elasticsearch.existingSecret=es-auth`
   verifies the sFlow collector, UDP Service, RBAC, Collector pipeline, and
   dashboards render.
 - `make helm-docs` verifies `chart/README.md` stays synchronized with values.

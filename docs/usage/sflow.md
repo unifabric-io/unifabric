@@ -22,52 +22,17 @@ Derived fields are computed at export time, so dashboards and queries can use th
 ## Prerequisites
 
 - A Kubernetes cluster where the Unifabric chart can be installed.
-- An Elasticsearch target. The chart can deploy a bundled single-node test instance, or you can point `ebpfFlowEventCollector.elasticsearch.endpoints` at an external cluster.
+- External Elasticsearch for the in-release Collector, or your own OTLP endpoint.
 - Switches that can send sFlow v5 datagrams to a Kubernetes Service address.
 - Grafana dashboard import support if `grafanaDashboard.enabled=true`.
 
 ## Install Paths
 
-Choose one of the following install paths based on where the data is stored. In all paths, the chart applies the required `unifabric-switch-sflow` index template and ILM policy before ingestion, so you do not need to create the data stream manually.
+**Breaking change in v0.6.0.** The chart no longer deploys Elasticsearch. Helm may delete the former Elasticsearch Deployment, Service and PVC during an upgrade. Back up any data you need beforehand. Use the controller image matching the new chart.
 
-### 1. Use the Bundled Test Elasticsearch
+### 1. Use External Elasticsearch
 
-Use this path for evaluation and test clusters. When `ebpfFlowEventCollector.elasticsearch.endpoints` is empty, the chart deploys a bundled single-node Elasticsearch with fixed credentials and no TLS. By default its data lives on an emptyDir and is lost on Pod recreation; set `ebpfFlowEventCollector.elasticsearch.bundled.persistence.enabled=true` to keep it on a PVC.
-
-Create a values file:
-
-```yaml
-sflow:
-  enabled: true
-  service:
-    type: NodePort
-    port: 6343
-    # Optional. Omit or set to 0 to let Kubernetes allocate a nodePort.
-    nodePort: 0
-
-ebpfFlowEventCollector:
-  elasticsearch:
-    enabled: true
-```
-
-This configuration renders the sFlow collector, UDP Service, the shared OpenTelemetry Collector with a dedicated sFlow OTLP port, the bundled Elasticsearch, and the sFlow Grafana datasource. The collector OTLP endpoint automatically points to the in-release Collector.
-
-Save the content above as `sflow-values.yaml`, then run the following command. The same command works for both first-time install and updating an existing release. For an existing release, `--reuse-values` keeps the existing Helm values and applies the sFlow settings from this file.
-
-```bash
-helm upgrade --install unifabric ./chart \
-  --namespace unifabric-system \
-  --create-namespace \
-  --reuse-values \
-  --values sflow-values.yaml \
-  --wait
-```
-
-### 2. Use External Elasticsearch
-
-Use this path when production already has Elasticsearch, or when Elasticsearch capacity, backup, and high availability are managed by an external system. The Collector writes sFlow documents into the `unifabric-switch-sflow` data stream of the external cluster.
-
-Create a values file:
+This example connects to an ECK cluster named `flows` in the release namespace. Create the `flows-writer` Secret with the writer's `password` key first. ECK provides the HTTP CA and bootstrap credentials.
 
 ```yaml
 sflow:
@@ -81,17 +46,35 @@ ebpfFlowEventCollector:
   elasticsearch:
     enabled: true
     endpoints:
-      - http://elasticsearch.data.svc:9200
-    user: elastic
-    # Existing Secret with a `password` key. Alternatively set `password` inline.
-    existingSecret: elasticsearch-auth
+      - https://flows-es-http:9200
+    user: flows_writer
+    existingSecret: flows-writer
+    tls:
+      caSecretName: flows-es-http-certs-public
+      caSecretKey: ca.crt
+    schema:
+      create: true
+      user: elastic
+      existingSecret: flows-es-elastic-user
+      existingSecretKey: elastic
 ```
 
-The configured Elasticsearch user needs permission to create ILM policies, index templates, and data streams, and to write documents. The Elasticsearch connection is shared with the RDMA flow event pipeline; sFlow data lands in its own data stream and does not mix with RDMA documents.
+With `schema.create` enabled, Helm runs a `controller init-es-schema` Job before install and upgrade. It applies ILM policies and index templates to the first ES endpoint for enabled streams only. With sFlow alone, it configures only `unifabric-switch-sflow`. Elasticsearch creates the data stream on first write. A failed Job stops the install or upgrade. Referenced Secrets must already exist. Prefer a dedicated schema account with template and ILM management permissions. Schema credentials default to the writer credentials. Set `schema.create: false` to skip the Job for manually provisioned schemas.
 
-Save the content above as `sflow-external-es-values.yaml`, then run the same `helm upgrade --install` command as in path 1 with this file.
+A custom CA requires HTTPS on every endpoint. The schema command, Collector and enabled Grafana datasources verify the server using this CA. Omit `tls.caSecretName` to use system roots. Restart the Collector after rotating CA contents in place. For a write-only account, disable `sflow.elasticsearch.grafanaDatasource.enabled` and provision a separate datasource with read access, or grant the account the required query permissions.
 
-### 3. Use an External OpenTelemetry Collector
+Save the content above as `sflow-values.yaml`, then run the following command. The same command works for both first-time install and updating an existing release. For an existing release, `--reuse-values` keeps the existing Helm values and applies the sFlow settings from this file.
+
+```bash
+helm upgrade --install unifabric ./chart \
+  --namespace unifabric-system \
+  --create-namespace \
+  --reuse-values \
+  --values sflow-values.yaml \
+  --wait
+```
+
+### 2. Use an External OpenTelemetry Collector
 
 Use this path when you already operate an OpenTelemetry Collector and want to manage the Elasticsearch exporter and schema yourself. Set `sflow.otel.endpoint` to the OTLP gRPC address; the chart then skips the in-release Collector requirement, and you are responsible for the index template, ILM policy, and Grafana datasource.
 
@@ -135,13 +118,13 @@ kubectl -n unifabric-system get deploy,svc,cm \
 kubectl -n unifabric-system get clusterrole,clusterrolebinding -l app.kubernetes.io/component=unifabric-sflow
 ```
 
-The `ebpf-flow-event-collector` Deployment should be ready and expose the sFlow OTLP port 4319. When the bundled Elasticsearch is used, the `elasticsearch` Deployment should also be ready; its schema sidecar applies the index template and ILM policy after every start.
+The `ebpf-flow-event-collector` Deployment should be ready and expose the sFlow OTLP port 4319.
 
 Check Pod status and logs:
 
 ```bash
 kubectl -n unifabric-system get pods \
-  -l 'app.kubernetes.io/component in (unifabric-sflow,unifabric-ebpf-flow-event-collector,unifabric-elasticsearch)'
+  -l 'app.kubernetes.io/component in (unifabric-sflow,unifabric-ebpf-flow-event-collector)'
 kubectl -n unifabric-system logs deploy/unifabric-sflow -c sflow
 ```
 
@@ -165,13 +148,14 @@ Useful metrics:
 
 ## Verify Application Flow Records
 
-Query recent traffic by source workload, destination workload, and switch. The examples use the bundled Elasticsearch credentials (`elastic` / `rdma-flow`); replace them for an external cluster.
+Set the ES endpoint, CA file and a user with read access. curl prompts for the password.
 
 ```bash
-ES_POD=$(kubectl -n unifabric-system get pod -l app.kubernetes.io/component=unifabric-elasticsearch -o jsonpath='{.items[0].metadata.name}')
-kubectl -n unifabric-system exec "$ES_POD" -c elasticsearch -- \
-  curl -fsS -u elastic:rdma-flow -H 'Content-Type: application/json' \
-  'http://localhost:9200/unifabric-switch-sflow/_search' -d '{
+ES_URL=https://flows-es-http:9200
+ES_USER=flows_reader
+ES_CA=/path/to/ca.crt
+curl -fsS -u "$ES_USER" --cacert "$ES_CA" -H 'Content-Type: application/json' \
+  "$ES_URL/unifabric-switch-sflow/_search" -d '{
     "size": 0,
     "query": {
       "bool": {
@@ -208,9 +192,8 @@ Expected result: records involving current cluster Pods include workload owner f
 To inspect specific Pods, query recent raw documents:
 
 ```bash
-kubectl -n unifabric-system exec "$ES_POD" -c elasticsearch -- \
-  curl -fsS -u elastic:rdma-flow -H 'Content-Type: application/json' \
-  'http://localhost:9200/unifabric-switch-sflow/_search' -d '{
+curl -fsS -u "$ES_USER" --cacert "$ES_CA" -H 'Content-Type: application/json' \
+  "$ES_URL/unifabric-switch-sflow/_search" -d '{
     "size": 20,
     "sort": [{"@timestamp": "desc"}],
     "query": {"range": {"@timestamp": {"gte": "now-10m"}}},
@@ -250,7 +233,7 @@ If the collector does not become ready after installation:
 
 - Check `unifabric-sflow` logs and confirm it can reach the configured OTLP endpoint.
 - Confirm the `ebpf-flow-event-collector` Deployment is ready and listens on port 4319.
-- When using the bundled Elasticsearch, confirm the `elasticsearch` Pod is ready and the schema sidecar applied the index template without errors.
+- If automatic schema setup fails, check the Helm `es-schema` Job logs for CA or permission errors.
 
 If the collector is not receiving datagrams:
 

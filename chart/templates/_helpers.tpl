@@ -304,22 +304,9 @@ Collector because external Collector endpoints are not configurable.
 {{- printf "%s-ebpf-flow-clickhouse" (include "unifabric.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "unifabric.elasticsearchName" -}}
-{{- printf "%s-elasticsearch" (include "unifabric.fullname" .) | trunc 63 | trimSuffix "-" -}}
-{{- end -}}
-
-{{/*
-The bundled test backends are deployed only while the Collector writes to
-that backend and no external endpoint is configured.
-*/}}
 {{- define "unifabric.ebpfFlow.clickhouseBundled" -}}
 {{- $ch := .Values.ebpfFlowEventCollector.clickhouse -}}
 {{- if and .Values.agent.ebpfFlow.flowEvents.enabled $ch.enabled (not $ch.endpoint) -}}true{{- end -}}
-{{- end -}}
-
-{{- define "unifabric.ebpfFlow.elasticsearchBundled" -}}
-{{- $es := .Values.ebpfFlowEventCollector.elasticsearch -}}
-{{- if and (or .Values.agent.ebpfFlow.flowEvents.enabled .Values.sflow.enabled) $es.enabled (not $es.endpoints) -}}true{{- end -}}
 {{- end -}}
 
 {{- define "unifabric.ebpfFlow.clickhouseEndpoint" -}}
@@ -331,34 +318,11 @@ that backend and no external endpoint is configured.
 {{- end -}}
 {{- end -}}
 
-{{/* Returns the endpoint list as JSON so it can be pasted into the config. */}}
-{{- define "unifabric.ebpfFlow.elasticsearchEndpoints" -}}
-{{- $es := .Values.ebpfFlowEventCollector.elasticsearch -}}
-{{- if $es.endpoints -}}
-{{- toJson $es.endpoints -}}
-{{- else -}}
-{{- list (printf "http://%s.%s.svc:9200" (include "unifabric.elasticsearchName" .) .Release.Namespace) | toJson -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
-Passwords fall back to a fixed test value only for the bundled instances,
-an external backend must provide password or existingSecret.
-*/}}
 {{- define "unifabric.ebpfFlow.clickhousePassword" -}}
 {{- $ch := .Values.ebpfFlowEventCollector.clickhouse -}}
 {{- if $ch.password -}}
 {{- $ch.password -}}
 {{- else if include "unifabric.ebpfFlow.clickhouseBundled" . -}}
-rdma-flow
-{{- end -}}
-{{- end -}}
-
-{{- define "unifabric.ebpfFlow.elasticsearchPassword" -}}
-{{- $es := .Values.ebpfFlowEventCollector.elasticsearch -}}
-{{- if $es.password -}}
-{{- $es.password -}}
-{{- else if include "unifabric.ebpfFlow.elasticsearchBundled" . -}}
 rdma-flow
 {{- end -}}
 {{- end -}}
@@ -374,7 +338,8 @@ rdma-flow
 {{- .Values.ebpfFlowEventCollector.elasticsearch.existingSecret | default (include "unifabric.ebpfFlowEventCollectorName" .) -}}
 {{- end -}}
 {{- define "unifabric.ebpfFlow.elasticsearchSecretKey" -}}
-{{- ternary "password" "elasticsearch-password" (ne .Values.ebpfFlowEventCollector.elasticsearch.existingSecret "") -}}
+{{- $es := .Values.ebpfFlowEventCollector.elasticsearch -}}
+{{- ternary ($es.existingSecretKey | default "password") "elasticsearch-password" (ne $es.existingSecret "") -}}
 {{- end -}}
 {{- define "unifabric.sflowName" -}}
 {{- printf "%s-sflow" (include "unifabric.fullname" .) -}}

@@ -1,0 +1,99 @@
+{{- $es := .Values.ebpfFlowEventCollector.elasticsearch }}
+{{- $sflow := and .Values.sflow.enabled (not .Values.sflow.otel.endpoint) }}
+{{- $rdma := .Values.agent.ebpfFlow.flowEvents.enabled }}
+{{- if and $es.enabled $es.schema.create $es.endpoints (or $rdma $sflow) }}
+{{- $name := printf "%s-es-schema" (include "unifabric.fullname" . | trunc 53 | trimSuffix "-") }}
+{{- $tls := $es.tls | default dict }}
+{{- $config := dict "endpoint" (first $es.endpoints) "refreshInterval" $es.schema.refreshInterval }}
+{{- if $sflow }}
+{{- $s := .Values.sflow.elasticsearch }}
+{{- $_ := set $config "sflow" (dict "index" $s.index "ilm" $s.schema.ilm) }}
+{{- end }}
+{{- if $rdma }}
+{{- $_ := set $config "rdma" (dict "index" $es.index "ilm" $es.schema.ilm) }}
+{{- end }}
+{{- $secret := coalesce $es.schema.existingSecret $es.existingSecret $name }}
+{{- $key := include "unifabric.ebpfFlow.elasticsearchSecretKey" . }}
+{{- if $es.schema.existingSecret }}
+{{- $key = $es.schema.existingSecretKey | default "password" }}
+{{- else if not $es.existingSecret }}
+{{/* Helm creates the regular exporter Secret only after the pre-install hook. */}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+stringData:
+  elasticsearch-password: {{ $es.password | quote }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "unifabric.labels" . | nindent 4 }}
+    app.kubernetes.io/component: elasticsearch-schema
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 240
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.ebpfFlowEventCollector.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.ebpfFlowEventCollector.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.controller.podSecurityContext | nindent 8 }}
+      containers:
+        - name: schema
+          image: {{ include "unifabric.image" (dict "root" . "image" .Values.controller.image) }}
+          imagePullPolicy: {{ .Values.controller.image.pullPolicy }}
+          command: ["/usr/bin/unifabric/controller", "init-es-schema"]
+          securityContext:
+            {{- toYaml .Values.controller.containerSecurityContext | nindent 12 }}
+          env:
+            - name: ES_SCHEMA_CONFIG
+              value: {{ $config | toJson | quote }}
+            - name: ES_USER
+              value: {{ $es.schema.user | default $es.user | quote }}
+            - name: ES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret | quote }}
+                  key: {{ $key | quote }}
+            {{- if $tls.caSecretName }}
+            - name: ES_CA_FILE
+              value: /etc/elasticsearch-ca/ca.crt
+          volumeMounts:
+            - name: elasticsearch-ca
+              mountPath: /etc/elasticsearch-ca
+              readOnly: true
+      volumes:
+        - name: elasticsearch-ca
+          secret:
+            secretName: {{ $tls.caSecretName | quote }}
+            items:
+              - key: {{ $tls.caSecretKey | default "ca.crt" | quote }}
+                path: ca.crt
+            {{- end }}
+{{- end }}
